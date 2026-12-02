@@ -617,11 +617,17 @@ table.clean-table tr:hover { background: #fafbfa; }
   }
   .recibo-firma-line {
     border-top: 1px solid #000;
-    margin-top: 20px;
+    margin-top: 15px;
     padding-top: 2px;
     font-size: 9.5px;
     font-weight: 700;
     text-transform: uppercase;
+  }
+  .recibo-ci-line {
+    font-size: 9.5px;
+    font-weight: 700;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
   }
   .cut-guide {
     text-align: center;
@@ -951,10 +957,25 @@ table.clean-table tr:hover { background: #fafbfa; }
           <p>Se listan los egresos internos bajo el concepto formal <b>"Servicios de Gestión Administrativa"</b> o <b>"Mantenimiento"</b> (sin las palabras mesada ni honorarios). Excluye comisiones bancarias.</p>
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="pill-btn subtle" onclick="detectarCedulasDesdeBNC()">🔄 Detectar C.I. del BNC</button>
+          <button class="pill-btn subtle" onclick="toggleCedulasEditor()">🪪 Cédulas</button>
           <button class="pill-btn subtle" onclick="toggleAllRecibos(true)">Marcar Todos</button>
           <button class="pill-btn subtle" onclick="toggleAllRecibos(false)">Desmarcar</button>
           <button class="pill-btn" onclick="printRecibos()">🖨️ IMPRIMIR RECIBOS (3 por página)</button>
         </div>
+      </div>
+
+      <div id="cedulas-status-msg" class="bnc-msg"></div>
+
+      <!-- Editor rápido de Cédulas (guardado solo en este navegador, nunca en GitHub) -->
+      <div id="cedulas-editor-box" class="bnc-config-box" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div style="font-size:13px; font-weight:800; color:var(--deep);">
+            🪪 Cédulas / RIF de Beneficiarios (se aprenden automáticamente del BNC y se guardan en este navegador)
+          </div>
+          <button class="pill-btn" style="padding:6px 14px; font-size:12px;" onclick="guardarCedulasManuales()">Guardar Cédulas</button>
+        </div>
+        <div id="cedulas-editor-grid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px;"></div>
       </div>
 
       <div class="table-wrap">
@@ -1617,12 +1638,16 @@ function renderPaso4Recibos(rows) {
 
   let html = '';
   recibosList.forEach(r => {
+    const ci = buscarCedulaDe(r.benef);
+    const ciHtml = ci
+      ? `<div style="font-size:11.5px; color:var(--avocado); font-weight:700;">${escHtmlBNC(ci)}</div>`
+      : `<div style="font-size:11px; color:var(--muted);">Sin C.I. (se imprimirá línea en blanco)</div>`;
     html += `<tr>
       <td style="text-align:center;">
         <input type="checkbox" class="recibo-chk" data-id="${r.id}" checked style="width:18px; height:18px; accent-color:var(--avocado); cursor:pointer;">
       </td>
       <td style="font-weight:700;">${r.fecha}</td>
-      <td style="font-weight:800; color:var(--deep);">${r.benef}</td>
+      <td style="font-weight:800; color:var(--deep);">${r.benef}${ciHtml}</td>
       <td style="font-weight:600; color:var(--ink);">${r.conceptoContable}</td>
       <td class="col-num" style="font-size:14.5px; font-weight:800; color:var(--ink);">${fmtBs(r.debito)}</td>
     </tr>`;
@@ -1688,6 +1713,7 @@ function printRecibos() {
             </div>
             <div class="recibo-firma-box">
               <div class="recibo-firma-line">FIRMA DE RECIBIDO</div>
+              <div class="recibo-ci-line">${formatEtiquetaCedula(buscarCedulaDe(r.benef))}</div>
             </div>
           </div>
         </div>
@@ -2087,8 +2113,14 @@ async function cargarComprobantesBNC() {
     }
 
     bncComprobantes = res.comprobantes || [];
+    const nuevasCI = aprenderCedulasDesdeComprobantes(bncComprobantes);
     renderComprobantesBNC();
-    showBncMsg('ok', `✓ Se encontraron <b>${bncComprobantes.length} comprobantes de transferencia BNC</b> para ${escHtmlBNC(lbl)} (${escHtmlBNC(res.cuenta || 'Gmail')}).`);
+    if (currentMonth && monthsMap[currentMonth]) {
+      const rRows = [...monthsMap[currentMonth].rows].sort((a, b) => a.dateSort - b.dateSort);
+      renderPaso4Recibos(rRows);
+    }
+    const extraCI = nuevasCI > 0 ? ` · <b>${nuevasCI} C.I. detectadas automáticamente para tus recibos</b>` : '';
+    showBncMsg('ok', `✓ Se encontraron <b>${bncComprobantes.length} comprobantes de transferencia BNC</b> para ${escHtmlBNC(lbl)} (${escHtmlBNC(res.cuenta || 'Gmail')})${extraCI}.`);
   } catch (err) {
     showBncMsg('err', escHtmlBNC(err.message));
   }
@@ -2233,6 +2265,12 @@ renderMonthData = function() {
 const _origGoToStep = goToStep;
 goToStep = function(stepNum, btn) {
   _origGoToStep(stepNum, btn);
+  if (stepNum === 4) {
+    if (currentMonth && monthsMap[currentMonth]) {
+      const rRows = [...monthsMap[currentMonth].rows].sort((a, b) => a.dateSort - b.dateSort);
+      renderPaso4Recibos(rRows);
+    }
+  }
   if (stepNum === 5) {
     const mesEl = document.getElementById('comp-mes-lbl');
     if (mesEl && currentMonth && monthsMap[currentMonth]) {
@@ -2246,6 +2284,218 @@ goToStep = function(stepNum, btn) {
     }
   }
 };
+
+// ============================================================================
+// DETECCIÓN AUTOMÁTICA Y GESTIÓN DE CÉDULAS / RIF (PRIVADO EN LOCALSTORAGE)
+// ============================================================================
+function normBenefKey(s) {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatCedulaVE(raw) {
+  const s = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (!s || s === '—') return '';
+  // Si ya viene formateado con guion o puntos, limpiamos ligeramente
+  const m = s.match(/^([VEJGP])-?(\d+)$/);
+  if (!m) return s;
+  const letra = m[1];
+  let digits = m[2];
+  if (letra === 'J' || letra === 'G') {
+    // RIF: J-30887125-7
+    if (digits.length >= 2) {
+      return `${letra}-${digits.slice(0, -1)}-${digits.slice(-1)}`;
+    }
+    return `${letra}-${digits}`;
+  }
+  // Cédula personal V / E: quitar ceros a la izquierda y poner puntos de miles (ej: V-11.026.286)
+  digits = digits.replace(/^0+/, '') || '0';
+  const conPuntos = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${letra}-${conPuntos}`;
+}
+
+function formatEtiquetaCedula(ci) {
+  if (!ci) return 'C.I.: ____________________';
+  if (/^[JG]-/i.test(ci)) return 'RIF: ' + escHtmlBNC(ci);
+  return 'C.I.: ' + escHtmlBNC(ci);
+}
+
+function getCedulasMap() {
+  try {
+    return JSON.parse(localStorage.getItem('bnc_cedulas_map') || '{}') || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveCedulasMap(map) {
+  try {
+    localStorage.setItem('bnc_cedulas_map', JSON.stringify(map));
+  } catch (e) {}
+}
+
+function tokensNombre(s) {
+  const stop = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'c', 'a', 'ca', 'sa']);
+  return normBenefKey(s).split(' ').filter(w => w.length >= 2 && !stop.has(w));
+}
+
+function nombresCoinciden(nombreSheet, nombreBnc) {
+  const a = normBenefKey(nombreSheet);
+  const b = normBenefKey(nombreBnc);
+  if (!a || !b) return false;
+  if (a === b || b.includes(a) || a.includes(b)) return true;
+  const ta = tokensNombre(a);
+  const tb = tokensNombre(b);
+  if (!ta.length || !tb.length) return false;
+  let hits = 0;
+  ta.forEach(w => {
+    if (tb.some(wb => wb === w || (w.length >= 4 && wb.startsWith(w)) || (wb.length >= 4 && w.startsWith(wb)))) {
+      hits++;
+    }
+  });
+  return (ta.length === 1 && hits === 1) || (ta.length >= 2 && hits >= 2);
+}
+
+function buscarCedulaDe(benefName) {
+  const map = getCedulasMap();
+  const key = normBenefKey(benefName);
+  if (!key) return '';
+  if (map[key]) return map[key];
+  // Coincidencia flexible contra claves aprendidas del BNC
+  for (const k in map) {
+    if (map[k] && nombresCoinciden(benefName, k)) {
+      return map[k];
+    }
+  }
+  return '';
+}
+
+function aprenderCedulasDesdeComprobantes(comprobantes) {
+  if (!comprobantes || !comprobantes.length) return 0;
+  const map = getCedulasMap();
+  let nuevas = 0;
+
+  const monthRows = (currentMonth && monthsMap[currentMonth]) ? monthsMap[currentMonth].rows.filter(r => r.isEgreso) : [];
+
+  comprobantes.forEach(c => {
+    const ciFmt = formatCedulaVE(c.rifCi);
+    if (!ciFmt) return;
+
+    // 1. Guardar bajo el nombre bancario del BNC
+    const keyBnc = normBenefKey(c.beneficiario);
+    if (keyBnc && !map[keyBnc]) {
+      map[keyBnc] = ciFmt;
+      nuevas++;
+    }
+
+    // 2. Cruzar con los beneficiarios del Libro de Banco (por nombre O por monto exacto en el mismo mes)
+    const montoBnc = parseBs(c.monto);
+    monthRows.forEach(r => {
+      const keySheet = normBenefKey(r.benef);
+      if (!keySheet || map[keySheet]) return;
+      const matchNombre = nombresCoinciden(r.benef, c.beneficiario);
+      const matchMontoUnico = montoBnc > 0 && Math.abs(r.debito - montoBnc) < 0.05 &&
+        monthRows.filter(x => Math.abs(x.debito - montoBnc) < 0.05).length === 1;
+      if (matchNombre || matchMontoUnico) {
+        map[keySheet] = ciFmt;
+        nuevas++;
+      }
+    });
+  });
+
+  saveCedulasMap(map);
+  return nuevas;
+}
+
+function showCedulasMsg(tipo, html) {
+  const el = document.getElementById('cedulas-status-msg');
+  if (!el) return;
+  el.className = 'bnc-msg ' + tipo;
+  el.innerHTML = html;
+}
+
+async function detectarCedulasDesdeBNC() {
+  const cfg = getBncConfig();
+  if (!cfg.url || !cfg.clave) {
+    showCedulasMsg('info', 'Primero ve al <b>Paso 5: Comprobantes BNC</b> y escribe tu clave de acceso una vez.');
+    return;
+  }
+  const ym = getCurrentMonthYM();
+  const lbl = monthsMap[currentMonth]?.label || ym;
+  showCedulasMsg('info', `Leyendo cédulas de las transferencias BNC de <b>${escHtmlBNC(lbl)}</b>...`);
+  try {
+    const res = await llamarScriptBNC({ accion: 'listar', mes: ym });
+    if (!res.ok) {
+      showCedulasMsg('err', 'No se pudieron leer las cédulas: ' + escHtmlBNC(res.error || 'Error'));
+      return;
+    }
+    bncComprobantes = res.comprobantes || [];
+    const nuevas = aprenderCedulasDesdeComprobantes(bncComprobantes);
+    renderComprobantesBNC();
+    const rRows = [...monthsMap[currentMonth].rows].sort((a, b) => a.dateSort - b.dateSort);
+    renderPaso4Recibos(rRows);
+    const box = document.getElementById('cedulas-editor-box');
+    if (box && box.style.display !== 'none') renderCedulasEditor();
+    showCedulasMsg('ok', `✓ Listo: se revisaron ${bncComprobantes.length} transferencias BNC (${nuevas} cédulas nuevas guardadas). Ya salen automáticamente debajo de la firma al imprimir.`);
+  } catch (err) {
+    showCedulasMsg('err', escHtmlBNC(err.message));
+  }
+}
+
+function toggleCedulasEditor() {
+  const box = document.getElementById('cedulas-editor-box');
+  if (!box) return;
+  const show = box.style.display === 'none';
+  box.style.display = show ? 'flex' : 'none';
+  if (show) renderCedulasEditor();
+}
+
+function renderCedulasEditor() {
+  const grid = document.getElementById('cedulas-editor-grid');
+  if (!grid || !currentMonth || !monthsMap[currentMonth]) return;
+  const unicos = [];
+  const vistos = new Set();
+  monthsMap[currentMonth].rows.forEach(r => {
+    if (!r.isEgreso) return;
+    const isBank = r.tipo.toLowerCase() === 'banco' || r.benef.toLowerCase() === 'bnc';
+    if (isBank) return;
+    const k = normBenefKey(r.benef);
+    if (k && !vistos.has(k)) {
+      vistos.add(k);
+      unicos.push({ nombre: r.benef, key: k, ci: buscarCedulaDe(r.benef) });
+    }
+  });
+  unicos.sort((a, b) => a.nombre.localeCompare(b.nombre));
+
+  grid.innerHTML = unicos.map(u => `
+    <div class="bnc-field">
+      <label>${escHtmlBNC(u.nombre)}</label>
+      <input type="text" class="ci-edit-input" data-key="${escHtmlBNC(u.key)}" value="${escHtmlBNC(u.ci)}" placeholder="Ej: V-11.026.286">
+    </div>
+  `).join('');
+}
+
+function guardarCedulasManuales() {
+  const map = getCedulasMap();
+  document.querySelectorAll('.ci-edit-input').forEach(inp => {
+    const k = inp.getAttribute('data-key');
+    const v = formatCedulaVE(inp.value);
+    if (v) map[k] = v;
+    else delete map[k];
+  });
+  saveCedulasMap(map);
+  document.getElementById('cedulas-editor-box').style.display = 'none';
+  if (currentMonth && monthsMap[currentMonth]) {
+    const rRows = [...monthsMap[currentMonth].rows].sort((a, b) => a.dateSort - b.dateSort);
+    renderPaso4Recibos(rRows);
+  }
+  showCedulasMsg('ok', '✓ Cédulas guardadas en este navegador. Aparecerán debajo de la firma al imprimir los recibos.');
+}
 </script>
 </body>
 </html>
