@@ -957,7 +957,6 @@ table.clean-table tr:hover { background: #fafbfa; }
           <p>Se listan los egresos internos bajo el concepto formal <b>"Servicios de Gestión Administrativa"</b> o <b>"Mantenimiento"</b> (sin las palabras mesada ni honorarios). Excluye comisiones bancarias.</p>
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <button class="pill-btn subtle" onclick="detectarCedulasDesdeBNC()">🔄 Detectar C.I. del BNC</button>
           <button class="pill-btn subtle" onclick="toggleCedulasEditor()">🪪 Cédulas</button>
           <button class="pill-btn subtle" onclick="toggleAllRecibos(true)">Marcar Todos</button>
           <button class="pill-btn subtle" onclick="toggleAllRecibos(false)">Desmarcar</button>
@@ -2113,6 +2112,7 @@ async function cargarComprobantesBNC() {
     }
 
     bncComprobantes = res.comprobantes || [];
+    bncLoadedYM = ym;
     const nuevasCI = aprenderCedulasDesdeComprobantes(bncComprobantes);
     renderComprobantesBNC();
     if (currentMonth && monthsMap[currentMonth]) {
@@ -2254,6 +2254,33 @@ async function guardarPdfDriveBNC() {
 }
 
 // Actualizar etiqueta del mes en Paso 5 al cambiar de período o al entrar a la pestaña
+let bncLoadedYM = '';
+let bncAutoSyncing = false;
+
+async function autoSincronizarCedulasSilencioso() {
+  const cfg = getBncConfig();
+  const ym = getCurrentMonthYM();
+  if (!cfg.url || !cfg.clave || !ym || bncAutoSyncing || bncLoadedYM === ym) return;
+  bncAutoSyncing = true;
+  try {
+    const res = await llamarScriptBNC({ accion: 'listar', mes: ym });
+    if (res && res.ok) {
+      bncComprobantes = res.comprobantes || [];
+      bncLoadedYM = ym;
+      aprenderCedulasDesdeComprobantes(bncComprobantes);
+      renderComprobantesBNC();
+      if (currentMonth && monthsMap[currentMonth]) {
+        const rRows = [...monthsMap[currentMonth].rows].sort((a, b) => a.dateSort - b.dateSort);
+        renderPaso4Recibos(rRows);
+      }
+    }
+  } catch (e) {
+    // Silencioso: no interrumpe a la usuaria si está sin conexión
+  } finally {
+    bncAutoSyncing = false;
+  }
+}
+
 const _origRenderMonthData = renderMonthData;
 renderMonthData = function() {
   _origRenderMonthData();
@@ -2261,6 +2288,7 @@ renderMonthData = function() {
   if (mesEl && currentMonth && monthsMap[currentMonth]) {
     mesEl.textContent = monthsMap[currentMonth].label;
   }
+  autoSincronizarCedulasSilencioso();
 };
 const _origGoToStep = goToStep;
 goToStep = function(stepNum, btn) {
@@ -2270,6 +2298,7 @@ goToStep = function(stepNum, btn) {
       const rRows = [...monthsMap[currentMonth].rows].sort((a, b) => a.dateSort - b.dateSort);
       renderPaso4Recibos(rRows);
     }
+    autoSincronizarCedulasSilencioso();
   }
   if (stepNum === 5) {
     const mesEl = document.getElementById('comp-mes-lbl');
@@ -2279,11 +2308,14 @@ goToStep = function(stepNum, btn) {
     const cfg = getBncConfig();
     if (!cfg.url || !cfg.clave) {
       toggleConfigBNC(true);
-    } else if (!bncComprobantes.length) {
+    } else if (bncLoadedYM !== getCurrentMonthYM()) {
       cargarComprobantesBNC();
     }
   }
 };
+
+// Lanzar sincronización silenciosa inicial al abrir la página
+autoSincronizarCedulasSilencioso();
 
 // ============================================================================
 // DETECCIÓN AUTOMÁTICA Y GESTIÓN DE CÉDULAS / RIF (PRIVADO EN LOCALSTORAGE)
