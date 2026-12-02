@@ -1938,6 +1938,7 @@ fetchOnlineData();
 // ============================================================================
 // PASO 5: COMPROBANTES DE TRANSFERENCIA BNC DESDE GMAIL (APPS SCRIPT)
 // ============================================================================
+const DEFAULT_BNC_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwLnjM_EngLg3656Y3Cf2-ZVNGYmgoFr3Kl5BknYD_lf5sU7bHNhGxB1OEusNmJJlVw/exec';
 let bncComprobantes = [];
 
 function escHtmlBNC(s) {
@@ -1957,9 +1958,9 @@ function getCurrentMonthYM() {
 }
 
 function getBncConfig() {
-  let url = '', clave = '', etiqueta = '';
+  let url = DEFAULT_BNC_SCRIPT_URL, clave = '', etiqueta = '';
   try {
-    url = localStorage.getItem('bnc_gmail_url') || '';
+    url = localStorage.getItem('bnc_gmail_url') || DEFAULT_BNC_SCRIPT_URL;
     clave = localStorage.getItem('bnc_gmail_clave') || '';
     etiqueta = localStorage.getItem('bnc_gmail_etiqueta') || '';
   } catch (e) {}
