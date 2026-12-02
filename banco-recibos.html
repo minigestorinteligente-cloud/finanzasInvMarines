@@ -238,15 +238,63 @@ a { color: inherit; text-decoration: none; }
   color: var(--muted);
 }
 
-/* 4 STEPS NAV */
+/* 5 STEPS NAV */
 .steps-nav {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 10px;
   margin-top: 4px;
 }
-@media (max-width: 860px) { .steps-nav { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 1050px) { .steps-nav { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 640px) { .steps-nav { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 480px) { .steps-nav { grid-template-columns: 1fr; } }
+
+.bnc-config-box {
+  background: var(--cornsilk);
+  border: 1.5px solid var(--avocado);
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bnc-config-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+@media (max-width: 768px) { .bnc-config-grid { grid-template-columns: 1fr; } }
+.bnc-field label {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--deep);
+  margin-bottom: 4px;
+}
+.bnc-field input {
+  width: 100%;
+  background: #fff;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+  outline: none;
+}
+.bnc-field input:focus { border-color: var(--avocado); }
+.bnc-msg {
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 14px;
+  display: none;
+}
+.bnc-msg.ok { display: block; background: #eaf5d8; color: #2e6010; border: 1px solid #b5d890; }
+.bnc-msg.err { display: block; background: #fdecea; color: var(--rosewood); border: 1px solid #f5c2c0; }
+.bnc-msg.info { display: block; background: var(--cornsilk); color: var(--deep); border: 1px solid #e2d896; }
 
 .step-tab {
   background: var(--card);
@@ -455,7 +503,7 @@ table.clean-table tr:hover { background: #fafbfa; }
 /* ===================================================
    PRINT FORMATS (3 RECIEPTS PER LETTER PAGE)
    =================================================== */
-#print-recibos-area, #print-libro-area { display: none; }
+#print-recibos-area, #print-libro-area, #print-comprobantes-area { display: none; }
 
 @media print {
   @page {
@@ -640,6 +688,84 @@ table.clean-table tr:hover { background: #fafbfa; }
   }
   .libro-resumen-item span { font-size: 8.5px; text-transform: uppercase; color: #555; }
   .libro-resumen-item b { font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  /* COMPROBANTES DE TRANSFERENCIA BNC PRINT (3 POR HOJA CARTA EN B&W) */
+  body.printing-comprobantes #print-comprobantes-area {
+    display: block !important;
+  }
+  .comp-page {
+    page-break-after: always;
+    height: 254mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-sizing: border-box;
+  }
+  .comp-page:last-child { page-break-after: avoid; }
+  .comp-box {
+    border: 1.5px solid #000;
+    padding: 9px 12px 8px;
+    height: 76mm;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: #fff;
+    color: #000;
+  }
+  .comp-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 1.5px solid #000;
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+  }
+  .comp-bank {
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+  }
+  .comp-sub {
+    font-size: 8.5px;
+    color: #333;
+    margin-top: 1px;
+  }
+  .comp-num {
+    font-size: 11px;
+    font-weight: 800;
+    border: 1px solid #000;
+    padding: 1px 6px;
+  }
+  table.comp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+  }
+  table.comp-table th, table.comp-table td {
+    border: 1px solid #888;
+    padding: 4px 6px;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+  }
+  table.comp-table th {
+    background: #f0f0f0;
+    font-weight: 700;
+    width: 21%;
+    font-size: 9.5px;
+  }
+  table.comp-table td.comp-monto {
+    font-size: 12px;
+    font-weight: 800;
+  }
+  .comp-pfoot {
+    font-size: 8.5px;
+    color: #444;
+    display: flex;
+    justify-content: space-between;
+    margin-top: 3px;
+  }
 }
 </style>
 </head>
@@ -730,6 +856,13 @@ table.clean-table tr:hover { background: #fafbfa; }
       <div class="step-tab-text">
         <div class="step-tab-title">Impresión Recibos</div>
         <div class="step-tab-sub">3 por hoja Carta</div>
+      </div>
+    </button>
+    <button class="step-tab" onclick="goToStep(5, this)">
+      <div class="step-tab-num">5</div>
+      <div class="step-tab-text">
+        <div class="step-tab-title">Comprobantes BNC</div>
+        <div class="step-tab-sub">Transferencias Gmail</div>
       </div>
     </button>
   </nav>
@@ -841,11 +974,85 @@ table.clean-table tr:hover { background: #fafbfa; }
     </div>
   </div>
 
+  <!-- ==============================================
+       PASO 5: COMPROBANTES DE TRANSFERENCIA BNC (GMAIL)
+       ============================================== -->
+  <div id="step-panel-5" class="step-panel">
+    <div class="content-card">
+      <div class="card-header-row">
+        <div class="card-title-group">
+          <h2>Paso 5: Comprobantes de Transferencias BNC (<span id="comp-mes-lbl">—</span>)</h2>
+          <p>Lee automáticamente las notificaciones de <b>noreply@bancobnc.com</b> desde Gmail e imprime <b>3 comprobantes limpios por hoja Carta</b> en blanco y negro (solo datos exactos, sin pies de página ni redes sociales).</p>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="pill-btn subtle" onclick="toggleConfigBNC()">⚙️ Conexión Gmail</button>
+          <button class="pill-btn subtle" onclick="cargarComprobantesBNC()">🔄 Buscar del Mes</button>
+          <button class="pill-btn subtle" onclick="guardarPdfDriveBNC()">☁️ Guardar PDF en Drive</button>
+          <button class="pill-btn" onclick="printComprobantesBNC()">🖨️ IMPRIMIR COMPROBANTES (3 por hoja)</button>
+        </div>
+      </div>
+
+      <!-- Configuración inicial (se guarda en localStorage del navegador) -->
+      <div id="bnc-config-box" class="bnc-config-box" style="display:none;">
+        <div style="font-size:13px; font-weight:800; color:var(--deep);">
+          Conectar con Google Apps Script (solo se configura una vez en este navegador)
+        </div>
+        <div class="bnc-config-grid">
+          <div class="bnc-field">
+            <label for="bnc-script-url">URL de la Web App (ComprobantesBNC.gs)</label>
+            <input type="text" id="bnc-script-url" placeholder="https://script.google.com/macros/s/.../exec">
+          </div>
+          <div class="bnc-field">
+            <label for="bnc-script-clave">Clave de acceso</label>
+            <input type="password" id="bnc-script-clave" placeholder="Ej: *Suerte77">
+          </div>
+          <div>
+            <button class="pill-btn" onclick="guardarConfigBNC()">Guardar y Conectar</button>
+          </div>
+        </div>
+        <div style="font-size:11.5px; color:var(--muted);">
+          Opcional — Etiqueta específica de Gmail (déjalo vacío para buscar automáticamente por fecha del mes):
+          <input type="text" id="bnc-script-etiqueta" placeholder="Ej: BNC Noviembre - Inversiones Marines" style="margin-left:6px; padding:4px 10px; border:1px solid var(--border); border-radius:8px; background:#fff; width:280px; font-size:12px;">
+        </div>
+      </div>
+
+      <div id="bnc-status-msg" class="bnc-msg"></div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+        <span id="comp-count-lbl" style="font-size:12.5px; font-weight:700; color:var(--muted);">Sin comprobantes cargados todavía.</span>
+        <div style="display:flex; gap:8px;">
+          <button class="pill-btn subtle" style="padding:6px 12px; font-size:12px;" onclick="toggleAllComprobantes(true)">Marcar Todos</button>
+          <button class="pill-btn subtle" style="padding:6px 12px; font-size:12px;" onclick="toggleAllComprobantes(false)">Desmarcar</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="clean-table">
+          <thead>
+            <tr>
+              <th style="width:40px; text-align:center;">Imprimir</th>
+              <th>Fecha Ejecución</th>
+              <th>Nro. Transf. / Ref.</th>
+              <th>Beneficiario (RIF/CI)</th>
+              <th>Banco / Cuenta Destino</th>
+              <th>Concepto BNC</th>
+              <th class="col-num">Monto Bs.</th>
+            </tr>
+          </thead>
+          <tbody id="comprobantes-tbody">
+            <tr><td colspan="7" style="text-align:center; padding:32px; color:var(--muted);">Pulsa <b>"🔄 Buscar del Mes"</b> para cargar las transferencias desde Gmail.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
 </div>
 
 <!-- PRINT CONTAINERS -->
 <div id="print-recibos-area"></div>
 <div id="print-libro-area"></div>
+<div id="print-comprobantes-area"></div>
 
 <script>
 const CSV_ONLINE_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRiMekDVhvEC1crwqEsgKj-S9FX9rkMhuzrQ84C-8SCo-qFD2oi6943XF6l6PUVzGLsVhyJVUSMztHa/pub?gid=112500131&single=true&output=csv';
@@ -1727,6 +1934,317 @@ function fetchOnlineData() {
 // INITIAL LOAD
 processRawArray(SEED_ROWS);
 fetchOnlineData();
+
+// ============================================================================
+// PASO 5: COMPROBANTES DE TRANSFERENCIA BNC DESDE GMAIL (APPS SCRIPT)
+// ============================================================================
+let bncComprobantes = [];
+
+function escHtmlBNC(s) {
+  return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function getCurrentMonthYM() {
+  if (!currentMonth) return '';
+  const parts = currentMonth.trim().toLowerCase().split(/\s+/);
+  const moMap = {
+    ene: '01', feb: '02', mar: '03', abr: '04', may: '05', jun: '06',
+    jul: '07', ago: '08', sep: '09', sept: '09', oct: '10', nov: '11', dic: '12'
+  };
+  const mo = moMap[parts[0]] || '01';
+  const yr = parts[1] || '2026';
+  return `${yr}-${mo}`;
+}
+
+function getBncConfig() {
+  let url = '', clave = '', etiqueta = '';
+  try {
+    url = localStorage.getItem('bnc_gmail_url') || '';
+    clave = localStorage.getItem('bnc_gmail_clave') || '';
+    etiqueta = localStorage.getItem('bnc_gmail_etiqueta') || '';
+  } catch (e) {}
+  return { url, clave, etiqueta };
+}
+
+function showBncMsg(tipo, html) {
+  const el = document.getElementById('bnc-status-msg');
+  if (!el) return;
+  el.className = 'bnc-msg ' + tipo;
+  el.innerHTML = html;
+}
+
+function toggleConfigBNC(forceShow) {
+  const box = document.getElementById('bnc-config-box');
+  if (!box) return;
+  const show = typeof forceShow === 'boolean' ? forceShow : (box.style.display === 'none');
+  box.style.display = show ? 'flex' : 'none';
+  if (show) {
+    const cfg = getBncConfig();
+    document.getElementById('bnc-script-url').value = cfg.url;
+    document.getElementById('bnc-script-clave').value = cfg.clave;
+    document.getElementById('bnc-script-etiqueta').value = cfg.etiqueta;
+  }
+}
+
+function guardarConfigBNC() {
+  const url = (document.getElementById('bnc-script-url').value || '').trim();
+  const clave = (document.getElementById('bnc-script-clave').value || '').trim();
+  const etiqueta = (document.getElementById('bnc-script-etiqueta').value || '').trim();
+  if (!url || !url.includes('script.google.com')) {
+    showBncMsg('err', 'Pega una URL válida de Google Apps Script (terminada en /exec).');
+    return;
+  }
+  if (!clave) {
+    showBncMsg('err', 'Escribe la clave de acceso configurada en ComprobantesBNC.gs.');
+    return;
+  }
+  try {
+    localStorage.setItem('bnc_gmail_url', url);
+    localStorage.setItem('bnc_gmail_clave', clave);
+    localStorage.setItem('bnc_gmail_etiqueta', etiqueta);
+  } catch (e) {}
+  toggleConfigBNC(false);
+  cargarComprobantesBNC();
+}
+
+function jsonpBNC(url, params) {
+  return new Promise((resolve, reject) => {
+    const cbName = '__bnc_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    const script = document.createElement('script');
+    const timer = setTimeout(() => {
+      delete window[cbName];
+      script.remove();
+      reject(new Error('Tiempo agotado al conectar con Apps Script.'));
+    }, 60000);
+
+    window[cbName] = function(data) {
+      clearTimeout(timer);
+      delete window[cbName];
+      script.remove();
+      resolve(data);
+    };
+
+    const qs = new URLSearchParams({ ...params, callback: cbName }).toString();
+    script.src = url + '?' + qs;
+    script.onerror = function() {
+      clearTimeout(timer);
+      delete window[cbName];
+      script.remove();
+      reject(new Error('No se pudo cargar el script (revisa URL y permisos de acceso).'));
+    };
+    document.body.appendChild(script);
+  });
+}
+
+async function llamarScriptBNC(params) {
+  const cfg = getBncConfig();
+  if (!cfg.url || !cfg.clave) {
+    toggleConfigBNC(true);
+    throw new Error('Primero configura la URL del script y tu clave de acceso.');
+  }
+  const fullParams = { clave: cfg.clave, ...params };
+  if (cfg.etiqueta) fullParams.etiqueta = cfg.etiqueta;
+
+  try {
+    const r = await fetch(cfg.url + '?' + new URLSearchParams(fullParams), {
+      credentials: 'omit',
+      redirect: 'follow',
+      cache: 'no-store'
+    });
+    const txt = await r.text();
+    return JSON.parse(txt);
+  } catch (e) {
+    // Fallback automático por JSONP (ideal si se abre localmente o con varias cuentas de Google)
+    return await jsonpBNC(cfg.url, fullParams);
+  }
+}
+
+async function cargarComprobantesBNC() {
+  const ym = getCurrentMonthYM();
+  const lbl = monthsMap[currentMonth]?.label || ym;
+  const mesEl = document.getElementById('comp-mes-lbl');
+  if (mesEl) mesEl.textContent = lbl;
+
+  const cfg = getBncConfig();
+  if (!cfg.url || !cfg.clave) {
+    toggleConfigBNC(true);
+    showBncMsg('info', 'Para leer tus comprobantes BNC desde Gmail, pega una sola vez la URL de tu <b>ComprobantesBNC.gs</b> y la clave.');
+    return;
+  }
+
+  showBncMsg('info', `Buscando transferencias BNC de <b>${escHtmlBNC(lbl)}</b> en Gmail...`);
+  try {
+    const res = await llamarScriptBNC({ accion: 'listar', mes: ym });
+    if (!res.ok) {
+      if (res.error === 'clave_invalida') {
+        toggleConfigBNC(true);
+        showBncMsg('err', 'Clave incorrecta. Verifica la clave definida en ComprobantesBNC.gs.');
+      } else {
+        showBncMsg('err', 'Error: ' + escHtmlBNC(res.error || 'No se pudieron leer los comprobantes.'));
+      }
+      return;
+    }
+
+    bncComprobantes = res.comprobantes || [];
+    renderComprobantesBNC();
+    showBncMsg('ok', `✓ Se encontraron <b>${bncComprobantes.length} comprobantes de transferencia BNC</b> para ${escHtmlBNC(lbl)} (${escHtmlBNC(res.cuenta || 'Gmail')}).`);
+  } catch (err) {
+    showBncMsg('err', escHtmlBNC(err.message));
+  }
+}
+
+function renderComprobantesBNC() {
+  const tbody = document.getElementById('comprobantes-tbody');
+  const countLbl = document.getElementById('comp-count-lbl');
+  if (!tbody) return;
+
+  if (!bncComprobantes.length) {
+    if (countLbl) countLbl.textContent = '0 comprobantes encontrados para este mes.';
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:30px; color:var(--muted);">No se encontraron transferencias BNC en Gmail para este período.</td></tr>';
+    return;
+  }
+
+  const hojas = Math.ceil(bncComprobantes.length / 3);
+  if (countLbl) {
+    countLbl.textContent = `${bncComprobantes.length} transferencias encontradas · Se imprimirán en ${hojas} ${hojas === 1 ? 'hoja' : 'hojas'} Carta (3 por página).`;
+  }
+
+  tbody.innerHTML = bncComprobantes.map((c, idx) => `
+    <tr>
+      <td style="text-align:center;">
+        <input type="checkbox" class="comp-chk" data-idx="${idx}" checked style="width:18px; height:18px; accent-color:var(--avocado); cursor:pointer;">
+      </td>
+      <td style="font-weight:700; white-space:nowrap;">${escHtmlBNC(c.fechaEjecucion)}</td>
+      <td class="tnum"><b>${escHtmlBNC(c.nroTransferencia)}</b><br><span style="font-size:11px; color:var(--muted);">Ref: ${escHtmlBNC(c.nroReferencia)}</span></td>
+      <td><b>${escHtmlBNC(c.beneficiario)}</b><br><span style="font-size:11.5px; color:var(--muted);">${escHtmlBNC(c.rifCi)}</span></td>
+      <td>${escHtmlBNC(c.bancoDestino)}<br><span style="font-size:11.5px; color:var(--muted);" class="tnum">${escHtmlBNC(c.cuentaDestino)}</span></td>
+      <td style="font-size:12.5px;">${escHtmlBNC(c.concepto)}</td>
+      <td class="col-num" style="font-weight:800; color:var(--deep);">Bs. ${escHtmlBNC(c.monto)}</td>
+    </tr>
+  `).join('');
+}
+
+function toggleAllComprobantes(status) {
+  document.querySelectorAll('.comp-chk').forEach(c => c.checked = status);
+}
+
+function printComprobantesBNC() {
+  const checked = Array.from(document.querySelectorAll('.comp-chk:checked'));
+  if (!checked.length) {
+    alert('Primero carga los comprobantes del mes y selecciona al menos uno para imprimir.');
+    return;
+  }
+
+  const seleccionados = checked.map(el => bncComprobantes[Number(el.getAttribute('data-idx'))]).filter(Boolean);
+  const periodo = monthsMap[currentMonth]?.label || getCurrentMonthYM();
+
+  const pages = [];
+  for (let i = 0; i < seleccionados.length; i += 3) {
+    pages.push(seleccionados.slice(i, i + 3));
+  }
+
+  let html = '';
+  pages.forEach((grupo, pIdx) => {
+    html += '<div class="comp-page">';
+    grupo.forEach((c, idx) => {
+      const numGlobal = pIdx * 3 + idx + 1;
+      html += `
+        <div class="comp-box">
+          <div class="comp-head">
+            <div>
+              <div class="comp-bank">BNCNET Empresas — Comprobante de Transferencia</div>
+              <div class="comp-sub">Cliente: INVERSIONES MARINES C.A. &nbsp;|&nbsp; Remitente: noreply@bancobnc.com &nbsp;|&nbsp; Operación ejecutada exitosamente</div>
+            </div>
+            <div class="comp-num">#${numGlobal}</div>
+          </div>
+          <table class="comp-table">
+            <tr>
+              <th>Nro. de Transferencia</th>
+              <td><b>${escHtmlBNC(c.nroTransferencia)}</b></td>
+              <th>Nro. de Referencia</th>
+              <td><b>${escHtmlBNC(c.nroReferencia)}</b></td>
+            </tr>
+            <tr>
+              <th>Beneficiario</th>
+              <td colspan="3"><b>${escHtmlBNC(c.beneficiario)}</b> &nbsp;(${escHtmlBNC(c.rifCi)})</td>
+            </tr>
+            <tr>
+              <th>Banco Destino</th>
+              <td>${escHtmlBNC(c.bancoDestino)}</td>
+              <th>Cuenta Destino</th>
+              <td>${escHtmlBNC(c.cuentaDestino)}</td>
+            </tr>
+            <tr>
+              <th>Concepto</th>
+              <td colspan="3">${escHtmlBNC(c.concepto)}</td>
+            </tr>
+            <tr>
+              <th>Monto Bs.</th>
+              <td class="comp-monto">Bs. ${escHtmlBNC(c.monto)}</td>
+              <th>Fecha de Ejecución</th>
+              <td>${escHtmlBNC(c.fechaEjecucion)}</td>
+            </tr>
+          </table>
+          <div class="comp-pfoot">
+            <span>Inversiones Marines C.A. · RIF: J-000935238</span>
+            <span>Respaldo Transferencias BNC · ${escHtmlBNC(periodo)} · Pág. ${pIdx + 1} de ${pages.length}</span>
+          </div>
+        </div>
+      `;
+      if (idx < grupo.length - 1) {
+        html += '<div class="cut-guide"><span>✂ CORTAR AQUÍ ✂</span></div>';
+      }
+    });
+    html += '</div>';
+  });
+
+  document.getElementById('print-comprobantes-area').innerHTML = html;
+  document.body.className = 'printing-comprobantes';
+  window.print();
+  document.body.className = '';
+}
+
+async function guardarPdfDriveBNC() {
+  const ym = getCurrentMonthYM();
+  const lbl = monthsMap[currentMonth]?.label || ym;
+  showBncMsg('info', `Generando PDF de respaldo de <b>${escHtmlBNC(lbl)}</b> y guardándolo en Google Drive...`);
+  try {
+    const res = await llamarScriptBNC({ accion: 'guardar_pdf', mes: ym });
+    if (!res.ok) {
+      showBncMsg('err', 'No se pudo guardar el PDF: ' + escHtmlBNC(res.error || 'Error desconocido'));
+      return;
+    }
+    showBncMsg('ok', `✓ Backup guardado en Drive (<b>${escHtmlBNC(res.carpeta)}/${escHtmlBNC(res.nombre)}</b> — ${res.cantidad} transferencias). <a href="${escHtmlBNC(res.url)}" target="_blank" style="text-decoration:underline; font-weight:800; margin-left:6px;">Abrir PDF en Drive ↗</a>`);
+  } catch (err) {
+    showBncMsg('err', escHtmlBNC(err.message));
+  }
+}
+
+// Actualizar etiqueta del mes en Paso 5 al cambiar de período o al entrar a la pestaña
+const _origRenderMonthData = renderMonthData;
+renderMonthData = function() {
+  _origRenderMonthData();
+  const mesEl = document.getElementById('comp-mes-lbl');
+  if (mesEl && currentMonth && monthsMap[currentMonth]) {
+    mesEl.textContent = monthsMap[currentMonth].label;
+  }
+};
+const _origGoToStep = goToStep;
+goToStep = function(stepNum, btn) {
+  _origGoToStep(stepNum, btn);
+  if (stepNum === 5) {
+    const mesEl = document.getElementById('comp-mes-lbl');
+    if (mesEl && currentMonth && monthsMap[currentMonth]) {
+      mesEl.textContent = monthsMap[currentMonth].label;
+    }
+    const cfg = getBncConfig();
+    if (!cfg.url || !cfg.clave) {
+      toggleConfigBNC(true);
+    } else if (!bncComprobantes.length) {
+      cargarComprobantesBNC();
+    }
+  }
+};
 </script>
 </body>
 </html>
