@@ -508,7 +508,7 @@ function normTerrenoKey(r){
   return null;
 }
 
-let terrOpen=null,LAST_TERR=null;
+let terrOpen=null,LAST_TERR=null,cobComByYM={};
 function toggleTerrDetail(name){
   terrOpen=(terrOpen===name)?null:name;
   renderTerrDetailPanel();
@@ -521,11 +521,11 @@ function renderTerrDetailPanel(){
   if(!data){box.style.display='none';return;}
   const list=[...data.opRows.map(x=>({...x,_k:'OP'})),...data.xtraRows.map(x=>({...x,_k:'Extras'}))].sort((a,b)=>b._m-a._m);
   const trs=list.length?list.map(x=>`<tr>
-    <td style="white-space:nowrap;color:var(--muted)">${esc(String(x.r[C.fecha]||''))}</td>
+    <td style="white-space:nowrap;color:var(--muted)">${esc(x._v?x._f:String(x.r[C.fecha]||''))}</td>
     <td><span style="font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.07);color:var(--text)">${x._k}</span></td>
-    <td style="white-space:nowrap">${esc(String(x.r[C.tipo]||'—'))}</td>
-    <td style="white-space:nowrap">${esc(getBenef(x.r)||'—')}</td>
-    <td style="color:var(--muted);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(String(x.r[C.coment]||''))}">${esc(String(x.r[C.coment]||'—'))}</td>
+    <td style="white-space:nowrap">${esc(x._v?x._tipo:String(x.r[C.tipo]||'—'))}</td>
+    <td style="white-space:nowrap">${esc(x._v?x._benef:(getBenef(x.r)||'—'))}</td>
+    <td style="color:var(--muted);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(x._v?x._com:String(x.r[C.coment]||''))}">${esc(x._v?x._com:String(x.r[C.coment]||'—'))}</td>
     <td style="text-align:right;font-weight:600;color:var(--text);white-space:nowrap">${fmt(x._m)}</td>
   </tr>`).join(''):`<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:14px">Sin gastos OP ni Extras registrados en este período.</td></tr>`;
   box.style.display='block';
@@ -540,12 +540,20 @@ function renderTerrDetailPanel(){
 
 function buildTerrenosBlock(rows){
   const ORDER=['Limoncito','Parcela 7','El Negrito','Edf Exa'];
+  const COB_TERR=['Limoncito','Parcela 7','El Negrito']; // Edf Exa no paga comisiones de cobranzas
   const T={};ORDER.forEach(k=>T[k]={ing:0,op:0,xtra:0,opRows:[],xtraRows:[]});
   const corp={ing:0,op:0,xtra:0,opRows:[],xtraRows:[]};
+  let comPool=0,comCount=0;
+  const activeYMs=new Set();
   rows.forEach(r=>{
     const m=getMonto(r);if(!m)return;
+    const ym=parseYM(r[C.fecha]);if(ym)activeYMs.add(ym);
     const t=normTerrenoKey(r);
     const cat=String(r[C.cat]||'').toLowerCase().trim();
+    const tipo=String(r[C.tipo]||'').toLowerCase().trim();
+    if(!isIng(r)&&!t&&cat==='gastosop'&&tipo==='comisiones'){
+      comPool+=m;comCount++;return;
+    }
     const target=t?T[t]:corp;
     if(isIng(r)){
       target.ing+=m;
@@ -555,6 +563,34 @@ function buildTerrenosBlock(rows){
       else if(cat==='gastosop'){target.op+=m;target.opRows.push({r,_m:m});}
     }
   });
+  // Distribuir Comisiones de Cobranzas pagadas en banco según pesos exactos de CobranzasPivot (excluyendo Edf Exa)
+  if(comPool>0){
+    const wCob={Limoncito:0,'Parcela 7':0,'El Negrito':0};
+    activeYMs.forEach(ym=>{
+      const byT=cobComByYM[ym];
+      if(!byT)return;
+      COB_TERR.forEach(k=>{wCob[k]+=(byT[k]||0);});
+    });
+    let sumW=COB_TERR.reduce((s,k)=>s+wCob[k],0);
+    let srcTxt='CobranzasPivot';
+    if(sumW<=0){
+      COB_TERR.forEach(k=>{wCob[k]=T[k].ing;});
+      sumW=COB_TERR.reduce((s,k)=>s+wCob[k],0);
+      srcTxt='canon';
+    }
+    if(sumW>0){
+      COB_TERR.forEach(k=>{
+        const share=wCob[k]/sumW;
+        const asig=comPool*share;
+        if(asig>0.005){
+          T[k].op+=asig;
+          T[k].opRows.push({_v:true,_m:asig,_f:'Período',_tipo:'Comisiones',_benef:'Cobranzas',_com:`Asignado según ${srcTxt} (${(share*100).toFixed(1)}% de ${fmt(comPool)} · ${comCount} pagos; Exa excluido)`});
+        }
+      });
+    }else{
+      corp.op+=comPool;
+    }
+  }
   const sumIngTerr=ORDER.reduce((s,k)=>s+T[k].ing,0);
   const portIng=sumIngTerr+corp.ing;
   const portOp=ORDER.reduce((s,k)=>s+T[k].op,0)+corp.op;
@@ -637,7 +673,7 @@ function buildTerrenosBlock(rows){
     <div id="terr-detail-panel" style="display:none"></div>
     <div class="chart-wrap"><canvas id="ch-terrenos" style="max-height:220px"></canvas></div>
     <div onclick="toggleTerrDetail('Generales')" style="cursor:pointer;margin-top:12px;padding:9px 12px;border-radius:8px;background:var(--surface2);border:1px solid ${terrOpen==='Generales'?'var(--text)':'var(--border)'};display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px">
-      <div style="color:var(--muted)"><b style="color:var(--text)">Gastos Generales (sin terreno) ▸</b> Contabilidad, SEDAT, cobranzas, bancos, gasolina, limpieza</div>
+      <div style="color:var(--muted)"><b style="color:var(--text)">Gastos Generales (sin terreno) ▸</b> Contabilidad, SEDAT, bancos, gasolina, limpieza</div>
       <div style="color:var(--text);font-weight:700">${fmt(corpTot)} <span style="font-weight:400;color:var(--muted)">(${corpPct}% del ingreso)</span></div>
     </div>
   </div>`;
@@ -829,7 +865,7 @@ function loadCob(cb){
 }
 
 function parseCob(rows){
-  cobData={};const mesSet=new Set(),inqSet=new Set();
+  cobData={};cobComByYM={};const mesSet=new Set(),inqSet=new Set();
   // DEBUG: log first few raw MES values
   const sample=rows.slice(0,5).map(r=>r['MES']);
   console.warn('=== COB DEBUG ===');
@@ -891,6 +927,19 @@ function parseCob(rows){
     const op=Math.abs(pn(r['Op, & Mantenimiento 20% ($)']));
     const comSocios=Math.abs(pn(r['Comision Socios C/U $']));
     const prov=Math.abs(pn(r['Provision Reserva $']));
+    const comCob=Math.abs(pn(r['Comision Cobranzas $']));
+    if(comCob>0){
+      const dn=(r['Dueno Inmueble']||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+      let tk=null;
+      if(dn.includes('limoncito'))tk='Limoncito';
+      else if(dn.includes('parcela'))tk='Parcela 7';
+      else if(dn.includes('negrito'))tk='El Negrito';
+      // Edf Exa excluido: no paga comisiones de cobranzas
+      if(tk){
+        if(!cobComByYM[mes])cobComByYM[mes]={Limoncito:0,'Parcela 7':0,'El Negrito':0};
+        cobComByYM[mes][tk]+=comCob;
+      }
+    }
     // Use inq+mes as key - mes already contains correct year from parsing
     const mesYear=mes.split('-')[0];
     const key=`${inq}|||${mes}`;
@@ -1486,6 +1535,9 @@ function loadData(){
   $('meta-txt').textContent='Actualizando...';killCharts();
   ['resumen','movimientos','ranking','categorias'].forEach(p=>{$('page-'+p).innerHTML='<div class="loading"><div class="spin"></div>Cargando...</div>';});
   $('kpi-grid').innerHTML='';
+  Papa.parse(COB_URL+'&nocache='+Date.now(),{download:true,header:true,skipEmptyLines:true,
+    complete(res){if(res.data&&res.data.length){parseCob(res.data);cobLoaded=true;if(allRows.length&&currentPage==='resumen')renderCurrentPage(applyFilters());}}
+  });
   Papa.parse(CSV+'&nocache='+Date.now(),{download:true,header:true,skipEmptyLines:true,
     complete(res){if(!res.data||!res.data.length){$('page-resumen').innerHTML='<div class="loading">Sin datos</div>';return;}allRows=res.data;C=mapCols(res.meta.fields||[]);$('meta-txt').textContent=`Actualizado ${new Date().toLocaleString('es-VE')} · ${allRows.length} reg.`;buildFilters();restoreSession();renderCurrentPage(applyFilters());},
     error(e){$('page-resumen').innerHTML=`<div class="loading">Error: ${esc(e.message)}</div>`;}
