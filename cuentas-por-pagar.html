@@ -301,7 +301,6 @@ table.clean-table tr:hover { background: #fafbfa; }
     <div id="sync-badge" class="badge-status"><span class="dot"></span> Cargando...</div>
     <button class="pill-btn subtle" onclick="cargarTodo(true)">🔄 Actualizar</button>
     <a href="mantenimiento.html" class="pill-btn subtle">🛠️ Mantenimiento</a>
-    <a href="banco-recibos.html" class="pill-btn subtle">🧾 Banco BNC</a>
     <a href="index.html" class="pill-btn">📊 Finanzas</a>
   </div>
 </header>
@@ -353,10 +352,15 @@ table.clean-table tr:hover { background: #fafbfa; }
   <div class="toolbar-card">
     <div class="toolbar-left">
       <div class="tab-pills">
-        <button class="tab-pill active" id="tab-btn-edo" onclick="switchView('edo')">📖 Estado de Cuenta (Debe / Haber / Saldo)</button>
-        <button class="tab-pill" id="tab-btn-cxp" onclick="switchView('cxp')">📋 Partidas CXP (Aplicación FIFO)</button>
+        <button class="tab-pill active" id="tab-btn-edo" onclick="switchView('edo')">📖 Estado de Cuenta</button>
+        <button class="tab-pill" id="tab-btn-cxp" onclick="switchView('cxp')">📋 Partidas CXP (FIFO)</button>
       </div>
-      <label class="inline-input" title="Si el acreedor trae un saldo previo de antes de las partidas del Sheet (como 'Vienen' en el cuaderno), colócalo aquí.">
+      <select id="periodo-select" onchange="renderAcreedorDetalle()" style="background:var(--card-sub); border:1px solid var(--border); border-radius:999px; padding:7px 14px; font-size:13px; font-weight:700; color:var(--deep); cursor:pointer;">
+        <option value="all">Todo el historial</option>
+        <option value="3m">Últimos 3 meses</option>
+        <option value="6m">Últimos 6 meses</option>
+      </select>
+      <label class="inline-input" title="Saldo previo de antes de los registros del Sheet (opcional).">
         Vienen $:
         <input type="number" id="vienen-input" step="0.01" value="0" onchange="guardarVienen()">
       </label>
@@ -672,7 +676,106 @@ function procesarDatos(cxpTable, consTable) {
   }
 
   renderAcreedoresGrid();
+  poblarSelectorPeriodo();
   renderAcreedorDetalle();
+}
+
+function poblarSelectorPeriodo() {
+  const sel = document.getElementById('periodo-select');
+  if (!sel) return;
+  const prev = sel.value || 'all';
+  const years = new Set();
+  rawCxp.forEach(c => { if (c.fecha) years.add(c.fecha.slice(0, 4)); });
+  rawPagos.forEach(p => { if (p.fecha && p.ano >= 2025) years.add(p.fecha.slice(0, 4)); });
+  const sortedYears = Array.from(years).filter(y => /^\d{4}$/.test(y)).sort((a, b) => b.localeCompare(a));
+
+  let opts = '<option value="all">Todo el historial</option>'
+    + '<option value="3m">Últimos 3 meses</option>'
+    + '<option value="6m">Últimos 6 meses</option>';
+  sortedYears.forEach(y => {
+    opts += `<option value="y:${y}">Año ${y}</option>`;
+  });
+  sel.innerHTML = opts;
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+function filtrarPorPeriodo(est) {
+  const sel = document.getElementById('periodo-select');
+  const val = sel ? sel.value : 'all';
+  const label = sel && sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : 'Todo el historial';
+
+  if (val === 'all') {
+    return {
+      label,
+      vienenPeriodo: est.vienen,
+      debePeriodo: est.totalDebe,
+      haberPeriodo: est.totalHaber,
+      saldoFinal: est.saldoFinal,
+      movs: est.movs,
+      partidas: est.partidasFIFO
+    };
+  }
+
+  let desde = '';
+  let hasta = '9999-12-31';
+  if (val === '3m' || val === '6m') {
+    const mesesAtras = val === '3m' ? 3 : 6;
+    const d = new Date();
+    d.setMonth(d.getMonth() - mesesAtras);
+    desde = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  } else if (val.startsWith('y:')) {
+    const y = val.slice(2);
+    desde = `${y}-01-01`;
+    hasta = `${y}-12-31`;
+  }
+
+  // Calcular saldo arrastrado (VIENEN) hasta antes de 'desde'
+  let saldoAntes = est.vienen;
+  const movsDentro = [];
+  est.movs.forEach(m => {
+    if (m.esVienen) return;
+    if (m.fecha && m.fecha < desde) {
+      saldoAntes = saldoAntes + m.debe - m.haber;
+    } else if (!m.fecha || (m.fecha >= desde && m.fecha <= hasta)) {
+      movsDentro.push({ ...m });
+    }
+  });
+
+  const movsFinal = [];
+  if (Math.abs(saldoAntes) > 0.005) {
+    movsFinal.push({
+      fecha: '',
+      ref: 'VIENEN',
+      desc: `Saldo anterior arrastrado (antes del ${fmtDate(desde)})`,
+      extra: 'Saldo inicial período',
+      debe: 0,
+      haber: 0,
+      saldo: saldoAntes,
+      esVienen: true
+    });
+  }
+
+  let running = saldoAntes;
+  let debeP = 0, haberP = 0;
+  movsDentro.forEach(m => {
+    running = running + m.debe - m.haber;
+    debeP += m.debe;
+    haberP += m.haber;
+    m.saldo = running;
+    movsFinal.push(m);
+  });
+
+  const partidasFiltradas = est.partidasFIFO.filter(p => !p.fecha || (p.fecha >= desde && p.fecha <= hasta));
+
+  return {
+    label,
+    vienenPeriodo: saldoAntes,
+    debePeriodo: debeP,
+    haberPeriodo: haberP,
+    saldoFinal: running,
+    movs: movsFinal,
+    partidas: partidasFiltradas
+  };
 }
 
 function getVienen(acKey) {
@@ -693,6 +796,7 @@ function guardarVienen() {
   renderAcreedoresGrid();
   renderAcreedorDetalle();
 }
+
 
 function coincideAcreedor(benefKey, acKey) {
   if (!benefKey || !acKey) return false;
@@ -836,6 +940,7 @@ function selectAcreedor(key) {
   renderAcreedorDetalle();
 }
 
+
 function switchView(v) {
   currentView = v;
   document.getElementById('tab-btn-edo').classList.toggle('active', v === 'edo');
@@ -849,23 +954,24 @@ function renderAcreedorDetalle() {
   const soloCxp = document.getElementById('chk-solo-cxp').checked;
   const est = calcularEstadoAcreedor(selectedAcreedor, soloCxp);
   if (!est) return;
+  const fp = filtrarPorPeriodo(est);
 
   document.getElementById('vienen-input').value = est.vienen || 0;
-  document.getElementById('kpi-vienen').textContent = fmtUSD(est.vienen);
-  document.getElementById('kpi-debe').textContent = fmtUSD(est.totalDebe);
-  document.getElementById('kpi-debe-sub').textContent = `${est.partidasFIFO.filter(p => p.montoOrig > 0).length} partidas causadas`;
-  document.getElementById('kpi-haber').textContent = fmtUSD(est.totalHaber);
-  document.getElementById('kpi-haber-sub').textContent = `${est.countPagos} pagos registrados`;
-  document.getElementById('kpi-saldo').textContent = fmtUSD(est.saldoFinal);
-  document.getElementById('kpi-saldo-sub').textContent = est.saldoFinal > 0.01 ? 'Por pagar al acreedor' : 'Al día / Sin deuda';
+  document.getElementById('kpi-vienen').textContent = fmtUSD(fp.vienenPeriodo);
+  document.getElementById('kpi-debe').textContent = fmtUSD(fp.debePeriodo);
+  document.getElementById('kpi-debe-sub').textContent = `${fp.partidas.filter(p => p.montoOrig > 0).length} partidas (${fp.label})`;
+  document.getElementById('kpi-haber').textContent = fmtUSD(fp.haberPeriodo);
+  document.getElementById('kpi-haber-sub').textContent = `${fp.movs.filter(m => m.tipoMov === 'haber').length} pagos (${fp.label})`;
+  document.getElementById('kpi-saldo').textContent = fmtUSD(fp.saldoFinal);
+  document.getElementById('kpi-saldo-sub').textContent = fp.saldoFinal > 0.01 ? 'Por pagar al acreedor' : 'Al día / Sin deuda';
 
   // Render Estado de Cuenta (Debe / Haber / Saldo)
-  document.getElementById('edo-title').textContent = `Estado de Cuenta — ${est.ac.nombre}`;
+  document.getElementById('edo-title').textContent = `Estado de Cuenta — ${est.ac.nombre} (${fp.label})`;
   const edoTbody = document.getElementById('edo-tbody');
-  if (!est.movs.length) {
-    edoTbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:28px; color:var(--muted);">Sin movimientos registrados para este acreedor.</td></tr>';
+  if (!fp.movs.length) {
+    edoTbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:28px; color:var(--muted);">Sin movimientos en el período seleccionado.</td></tr>';
   } else {
-    edoTbody.innerHTML = est.movs.map(m => `
+    edoTbody.innerHTML = fp.movs.map(m => `
       <tr style="${m.esVienen ? 'background:#fffae1; font-weight:700;' : ''}">
         <td style="font-weight:700; white-space:nowrap;">${m.esVienen ? '—' : fmtDate(m.fecha)}</td>
         <td><span class="tag ${m.esVienen ? 'tag-warn' : (m.tipoMov === 'debe' ? 'tag-debe' : 'tag-haber')}">${esc(m.ref)}</span></td>
@@ -879,9 +985,9 @@ function renderAcreedorDetalle() {
   }
 
   // Render Partidas CXP (FIFO)
-  document.getElementById('cxp-title').textContent = `Partidas CXP (Aplicación FIFO) — ${est.ac.nombre}`;
+  document.getElementById('cxp-title').textContent = `Partidas CXP (Aplicación FIFO) — ${est.ac.nombre} (${fp.label})`;
   const cxpTbody = document.getElementById('cxp-tbody');
-  cxpTbody.innerHTML = est.partidasFIFO.map(p => {
+  cxpTbody.innerHTML = fp.partidas.map(p => {
     const tagCls = p.estadoFifo === 'Cubierto' ? 'tag-ok' : (p.estadoFifo === 'Parcial' ? 'tag-warn' : 'tag-pend');
     const obraBadge = p.estadoObra ? `<span class="tag tag-obra">${esc(p.estadoObra)}</span>` : '<span style="color:var(--muted);">—</span>';
     return `
@@ -904,6 +1010,7 @@ function printEstado() {
   if (!selectedAcreedor || !acreedoresMap[selectedAcreedor]) return;
   const soloCxp = document.getElementById('chk-solo-cxp').checked;
   const est = calcularEstadoAcreedor(selectedAcreedor, soloCxp);
+  const fp = filtrarPorPeriodo(est);
   const hoy = new Date().toLocaleDateString('es-VE');
 
   let html = `
@@ -911,11 +1018,11 @@ function printEstado() {
       <div>
         <h1>Inversiones Marines, C.A.</h1>
         <h2>Estado de Cuenta por Pagar — ${esc(est.ac.nombre)}</h2>
-        <p>RIF: J-000935238 &nbsp;|&nbsp; Emitido: ${esc(hoy)}</p>
+        <p>RIF: J-000935238 &nbsp;|&nbsp; Período: <b>${esc(fp.label)}</b> &nbsp;|&nbsp; Emitido: ${esc(hoy)}</p>
       </div>
       <div style="text-align:right; font-size:11px;">
         <div>Saldo Pendiente Actual:</div>
-        <div style="font-size:17px; font-weight:800;">${fmtUSD(est.saldoFinal)}</div>
+        <div style="font-size:17px; font-weight:800;">${fmtUSD(fp.saldoFinal)}</div>
       </div>
     </div>
     <table class="p-table">
@@ -933,7 +1040,7 @@ function printEstado() {
       <tbody>
   `;
 
-  est.movs.forEach(m => {
+  fp.movs.forEach(m => {
     html += `
       <tr>
         <td>${m.esVienen ? '—' : fmtDate(m.fecha)}</td>
@@ -951,10 +1058,10 @@ function printEstado() {
       </tbody>
     </table>
     <div class="p-summary">
-      <div><span>Saldo Anterior (Vienen)</span><b>${fmtUSD(est.vienen)}</b></div>
-      <div><span>Total Causado (Debe $)</span><b>${fmtUSD(est.totalDebe)}</b></div>
-      <div><span>Total Pagado (Haber $)</span><b>${fmtUSD(est.totalHaber)}</b></div>
-      <div><span>Saldo Pendiente ($)</span><b>${fmtUSD(est.saldoFinal)}</b></div>
+      <div><span>Saldo Anterior (Vienen)</span><b>${fmtUSD(fp.vienenPeriodo)}</b></div>
+      <div><span>Causado Período (Debe $)</span><b>${fmtUSD(fp.debePeriodo)}</b></div>
+      <div><span>Pagado Período (Haber $)</span><b>${fmtUSD(fp.haberPeriodo)}</b></div>
+      <div><span>Saldo Pendiente ($)</span><b>${fmtUSD(fp.saldoFinal)}</b></div>
     </div>
   `;
 
@@ -966,9 +1073,10 @@ function exportExcelEstado() {
   if (!window.XLSX || !selectedAcreedor) return;
   const soloCxp = document.getElementById('chk-solo-cxp').checked;
   const est = calcularEstadoAcreedor(selectedAcreedor, soloCxp);
+  const fp = filtrarPorPeriodo(est);
 
   const data = [['FECHA', 'REF / CXP', 'DESCRIPCION', 'BANCO / DETALLE', 'DEBE USD', 'HABER USD', 'SALDO USD']];
-  est.movs.forEach(m => {
+  fp.movs.forEach(m => {
     data.push([
       m.esVienen ? '' : fmtDate(m.fecha),
       m.ref,
