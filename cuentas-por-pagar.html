@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cuentas por Pagar & Estado de Cuenta — Inversiones Marines</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root {
+  --avocado: #558700;
+  --cornsilk: #FFFAE1;
+  --lemon: #FFD200;
+  --tangelo: #F05010;
+  --rosewood: #500500;
+
+  --bg: #e6ede8;
+  --card: #ffffff;
+  --card-sub: #f7f9f6;
+  --ink: #14201c;
+  --muted: #5d6f67;
+  --border: #d4ded8;
+  --line: #e3ebe6;
+
+  --deep: #1e4a38;
+  --deep-hover: #265c46;
+  --on-deep: #f0f7f3;
+  --lime: #eaf5d8;
+  --on-lime: #183822;
+
+  --font: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --radius: 18px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+button, select, input { font: inherit; color: inherit; }
+a { color: inherit; text-decoration: none; }
+.tnum { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+/* TOPBAR */
+.topbar {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.03);
+}
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand img { height: 38px; width: auto; border-radius: 6px; }
+.brand-title { font-size: 17px; font-weight: 800; color: var(--deep); letter-spacing: -0.01em; }
+.brand-sub { font-size: 12px; color: var(--muted); font-weight: 600; }
+.top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.pill-btn {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-weight: 700; font-size: 13px; border-radius: 999px;
+  padding: 9px 16px; cursor: pointer;
+  background: var(--deep); color: var(--on-deep); border: 0;
+  transition: all .15s ease;
+}
+.pill-btn:hover { background: var(--deep-hover); transform: translateY(-1px); }
+.pill-btn.subtle { background: var(--card-sub); color: var(--ink); border: 1px solid var(--border); }
+.pill-btn.subtle:hover { background: #eaeaea; }
+
+.badge-status {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(85, 135, 0, 0.12); color: var(--avocado);
+  padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 700;
+}
+.badge-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--avocado); }
+
+/* MAIN WRAP */
+.wrap {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 22px 20px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* GATE (CLAVE) */
+.gate-card {
+  max-width: 440px;
+  margin: 50px auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 28px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.gate-card h2 { font-size: 19px; font-weight: 800; color: var(--deep); }
+.gate-card p { font-size: 13px; color: var(--muted); }
+.gate-card input {
+  width: 100%; padding: 11px 14px; border: 1.5px solid var(--border);
+  border-radius: 12px; font-size: 14px; outline: none;
+}
+.gate-card input:focus { border-color: var(--avocado); }
+
+/* ACREEDORES SUMMARY CARDS */
+.section-lbl {
+  font-size: 11.5px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--muted); margin-bottom: 8px;
+}
+.acreedor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+.ac-card {
+  background: var(--card);
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  padding: 15px 17px;
+  cursor: pointer;
+  transition: all .15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ac-card:hover { border-color: var(--avocado); transform: translateY(-2px); }
+.ac-card.active {
+  background: var(--cornsilk);
+  border-color: var(--avocado);
+  box-shadow: 0 6px 18px rgba(85, 135, 0, 0.14);
+}
+.ac-name { font-size: 15px; font-weight: 800; color: var(--deep); }
+.ac-saldo { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ac-saldo.deuda { color: var(--tangelo); }
+.ac-saldo.cero { color: var(--avocado); }
+.ac-meta { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; }
+
+/* KPIS & CONTROLS */
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+@media (max-width: 900px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) { .kpi-row { grid-template-columns: 1fr; } }
+
+.kpi-card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kpi-card.deep { background: var(--deep); color: var(--on-deep); border-color: var(--deep); }
+.kpi-card.deep .kpi-lbl { color: rgba(240, 247, 243, 0.75); }
+.kpi-card.deep .kpi-val { color: #fff; }
+.kpi-card.lime { background: var(--lime); color: var(--on-lime); border-color: #d1e8af; }
+.kpi-card.lime .kpi-lbl { color: #416b22; }
+.kpi-card.lime .kpi-val { color: var(--avocado); }
+.kpi-lbl { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.kpi-val { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.kpi-val.red { color: var(--tangelo); }
+.kpi-sub { font-size: 11.5px; color: var(--muted); }
+.kpi-card.deep .kpi-sub { color: rgba(240,247,243,0.75); }
+
+/* TOOLBAR */
+.toolbar-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.toolbar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tab-pills {
+  display: inline-flex;
+  background: var(--card-sub);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 3px;
+}
+.tab-pill {
+  border: 0; background: none; padding: 7px 15px; border-radius: 999px;
+  font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer;
+}
+.tab-pill.active { background: var(--deep); color: #fff; }
+
+.inline-input {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: var(--cornsilk); border: 1px solid #d4c870;
+  padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--deep);
+}
+.inline-input input {
+  width: 78px; border: 1px solid var(--border); border-radius: 8px;
+  padding: 3px 7px; background: #fff; font-weight: 800; text-align: right;
+}
+
+/* CONTENT CARD & TABLE */
+.content-card {
+  background: var(--card);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  padding: 22px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.03);
+}
+.card-head {
+  display: flex; justify-content: space-between; align-items: center;
+  flex-wrap: wrap; gap: 12px; margin-bottom: 16px; padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.card-head h2 { font-size: 18px; font-weight: 800; color: var(--deep); }
+.card-head p { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+table.clean-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.clean-table th {
+  background: var(--card-sub); padding: 11px 13px; font-weight: 700;
+  color: var(--muted); font-size: 11px; text-transform: uppercase;
+  letter-spacing: .05em; border-bottom: 1px solid var(--border); text-align: left;
+}
+table.clean-table td {
+  padding: 10px 13px; border-bottom: 1px solid var(--line); vertical-align: middle;
+}
+table.clean-table tr:hover { background: #fafbfa; }
+.col-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.tag {
+  display: inline-block; padding: 3px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 800; text-transform: uppercase;
+}
+.tag-debe { background: rgba(240, 80, 16, 0.12); color: var(--tangelo); }
+.tag-haber { background: rgba(85, 135, 0, 0.14); color: var(--avocado); }
+.tag-ok { background: #eaf5d8; color: #2e6010; }
+.tag-warn { background: #fff3cd; color: #856404; }
+.tag-pend { background: #fdecea; color: var(--rosewood); }
+.tag-obra { background: #e8eefc; color: #1e40af; }
+
+/* PRINT AREA */
+#print-estado-area { display: none; }
+@media print {
+  @page { size: letter portrait; margin: 10mm; }
+  body { background: #fff !important; color: #000 !important; font-family: 'Plus Jakarta Sans', Arial, sans-serif !important; }
+  .topbar, .wrap, .no-print { display: none !important; }
+  #print-estado-area { display: block !important; }
+  .p-head {
+    border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+  }
+  .p-head h1 { font-size: 16px; font-weight: 800; text-transform: uppercase; }
+  .p-head h2 { font-size: 13px; font-weight: 700; color: #222; margin-top: 2px; }
+  .p-head p { font-size: 10px; color: #444; margin-top: 2px; }
+  table.p-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+  table.p-table th {
+    border-bottom: 1.5px solid #000; border-top: 1px solid #000;
+    padding: 5px 6px; text-align: left; font-size: 9px; text-transform: uppercase; background: #f2f2f2;
+  }
+  table.p-table td { padding: 5px 6px; border-bottom: 0.5px solid #ccc; font-variant-numeric: tabular-nums; }
+  table.p-table tr:nth-child(even) { background: #fafafa; }
+  .p-summary {
+    margin-top: 14px; border: 1.5px solid #000; padding: 8px 12px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; background: #fafafa;
+  }
+  .p-summary div span { display: block; font-size: 8.5px; text-transform: uppercase; color: #555; }
+  .p-summary div b { font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar no-print">
+  <div class="brand">
+    <img src="logo_marines_bw.png" alt="Logo" onerror="this.style.display='none'">
+    <div>
+      <div class="brand-title">Inversiones Marines C.A.</div>
+      <div class="brand-sub">Cuentas por Pagar &amp; Estado de Cuenta por Acreedor</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <div id="sync-badge" class="badge-status"><span class="dot"></span> Cargando...</div>
+    <button class="pill-btn subtle" onclick="cargarTodo(true)">🔄 Actualizar</button>
+    <a href="mantenimiento.html" class="pill-btn subtle">🛠️ Mantenimiento</a>
+    <a href="banco-recibos.html" class="pill-btn subtle">🧾 Banco BNC</a>
+    <a href="index.html" class="pill-btn">📊 Finanzas</a>
+  </div>
+</header>
+
+<!-- GATE CLAVE (solo si no existe en localStorage) -->
+<div id="gate-box" class="gate-card no-print" style="display:none;">
+  <h2>Acceso a Cuentas por Pagar</h2>
+  <p>Escribe tu clave de acceso de Inversiones Marines (la misma de Mantenimiento). Se guarda solo en este navegador.</p>
+  <form onsubmit="guardarClave(event)" style="display:flex; flex-direction:column; gap:10px;">
+    <input type="password" id="clave-input" placeholder="Clave de acceso" autocomplete="current-password" required>
+    <div id="gate-err" style="color:var(--tangelo); font-size:12.5px; font-weight:700;"></div>
+    <button type="submit" class="pill-btn" style="justify-content:center;">Entrar</button>
+  </form>
+</div>
+
+<div id="main-wrap" class="wrap no-print" style="display:none;">
+
+  <!-- TARJETAS DE ACREEDORES -->
+  <div>
+    <div class="section-lbl">Selecciona un Beneficiario / Acreedor</div>
+    <div id="acreedor-grid" class="acreedor-grid"></div>
+  </div>
+
+  <!-- KPIS DEL ACREEDOR SELECCIONADO -->
+  <div class="kpi-row">
+    <div class="kpi-card">
+      <div class="kpi-lbl">Saldo Anterior (Vienen)</div>
+      <div id="kpi-vienen" class="kpi-val">$0,00</div>
+      <div class="kpi-sub">Opcional · configurable abajo</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-lbl">Total Causado (Debe $)</div>
+      <div id="kpi-debe" class="kpi-val red">$0,00</div>
+      <div id="kpi-debe-sub" class="kpi-sub">0 partidas en CtasporPagar</div>
+    </div>
+    <div class="kpi-card lime">
+      <div class="kpi-lbl">Total Pagado (Haber $)</div>
+      <div id="kpi-haber" class="kpi-val">$0,00</div>
+      <div id="kpi-haber-sub" class="kpi-sub">0 pagos registrados</div>
+    </div>
+    <div class="kpi-card deep">
+      <div class="kpi-lbl">Saldo Pendiente ($)</div>
+      <div id="kpi-saldo" class="kpi-val">$0,00</div>
+      <div id="kpi-saldo-sub" class="kpi-sub">Debe − Haber</div>
+    </div>
+  </div>
+
+  <!-- BARRA DE TABS Y OPCIONES -->
+  <div class="toolbar-card">
+    <div class="toolbar-left">
+      <div class="tab-pills">
+        <button class="tab-pill active" id="tab-btn-edo" onclick="switchView('edo')">📖 Estado de Cuenta (Debe / Haber / Saldo)</button>
+        <button class="tab-pill" id="tab-btn-cxp" onclick="switchView('cxp')">📋 Partidas CXP (Aplicación FIFO)</button>
+      </div>
+      <label class="inline-input" title="Si el acreedor trae un saldo previo de antes de las partidas del Sheet (como 'Vienen' en el cuaderno), colócalo aquí.">
+        Vienen $:
+        <input type="number" id="vienen-input" step="0.01" value="0" onchange="guardarVienen()">
+      </label>
+      <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:var(--muted); cursor:pointer;">
+        <input type="checkbox" id="chk-solo-cxp" onchange="renderAcreedorDetalle()" style="width:16px; height:16px; accent-color:var(--avocado);">
+        Solo pagos con código CXP
+      </label>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="pill-btn subtle" onclick="exportExcelEstado()">📊 Descargar Excel (.xlsx)</button>
+      <button class="pill-btn" onclick="printEstado()">🖨️ Imprimir / PDF Estado de Cuenta</button>
+    </div>
+  </div>
+
+  <!-- VISTA 1: ESTADO DE CUENTA CRONOLÓGICO (DEBE / HABER / SALDO) -->
+  <div id="view-edo" class="content-card">
+    <div class="card-head">
+      <div>
+        <h2 id="edo-title">Estado de Cuenta — ...</h2>
+        <p>Cuenta corriente cronológica: cada partida de <b>CtasporPagar</b> suma en <b>Debe $</b> y cada pago en <b>Consolidado</b> resta en <b>Haber $</b> (resuelve automáticamente pagos de 2 meses juntos).</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="clean-table">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Ref / CXP</th>
+            <th>Descripción</th>
+            <th>Banco / Detalle Bs.</th>
+            <th class="col-num">Debe $ (Por pagar)</th>
+            <th class="col-num">Haber $ (Pagado)</th>
+            <th class="col-num">Saldo $</th>
+          </tr>
+        </thead>
+        <tbody id="edo-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- VISTA 2: PARTIDAS CXP CON APLICACIÓN FIFO -->
+  <div id="view-cxp" class="content-card" style="display:none;">
+    <div class="card-head">
+      <div>
+        <h2 id="cxp-title">Partidas CXP — ...</h2>
+        <p>Aplica automáticamente el total pagado al acreedor desde la partida más antigua a la más reciente (FIFO), para que los pagos combinados de varios meses (ej. $180 para dos meses de $90) cierren correctamente cada partida.</p>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="clean-table">
+        <thead>
+          <tr>
+            <th>ID CXP</th>
+            <th>Fecha Causado</th>
+            <th>Inmueble</th>
+            <th>Descripción</th>
+            <th>Estado Obra</th>
+            <th class="col-num">Monto Original $</th>
+            <th class="col-num">Cubierto (FIFO)</th>
+            <th class="col-num">Pendiente Real</th>
+            <th>Estado Pago</th>
+          </tr>
+        </thead>
+        <tbody id="cxp-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- ÁREA DE IMPRESIÓN -->
+<div id="print-estado-area"></div>
+
+<script>
+const API_SCRIPT = 'https://script.google.com/macros/s/AKfycbw6vqIQgq9NcC5XzcEbN4SEqeL9ExRCy2c4SrBb_zBYbUqtBegYGDU3PRrps5idLQsw7g/exec';
+const CONSOLIDADO_CSV = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRiMekDVhvEC1crwqEsgKj-S9FX9rkMhuzrQ84C-8SCo-qFD2oi6943XF6l6PUVzGLsVhyJVUSMztHa/pub?gid=1817920401&single=true&output=csv';
+
+let CLAVE = '';
+try { CLAVE = localStorage.getItem('mant_clave') || ''; } catch (e) {}
+
+let rawCxp = [];
+let rawPagos = [];
+let acreedoresMap = {};
+let selectedAcreedor = '';
+let currentView = 'edo';
+
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
+function parseNum(v) {
+  if (v === null || v === undefined || v === '') return 0;
+  const raw = String(v).trim();
+  if (!raw || raw === '-') return 0;
+  let s = raw.replace(/[^0-9,.\-]/g, '');
+  if (!s || s === '-') return 0;
+  const neg = s.includes('-') || /\(.*\)/.test(raw);
+  s = s.replace(/-/g, '');
+  const lc = s.lastIndexOf(','), ld = s.lastIndexOf('.');
+  if (lc >= 0 && ld >= 0) {
+    s = lc > ld ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  } else if (lc >= 0) {
+    const pts = s.split(',');
+    s = (pts.length === 2 && pts[1].length !== 3) ? pts.join('.') : pts.join('');
+  } else if (ld >= 0) {
+    const pts = s.split('.');
+    s = (pts.length === 2 && pts[1].length !== 3) ? s : pts.join('');
+  }
+  const n = parseFloat(s) || 0;
+  return neg ? -n : n;
+}
+
+function fmtUSD(n) {
+  const neg = (n || 0) < -0.005;
+  const abs = Math.abs(n || 0);
+  const str = abs.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (neg ? '-$' : '$') + str;
+}
+
+const MESES = { ene:1, feb:2, mar:3, abr:4, may:5, jun:6, jul:7, ago:8, sep:9, sept:9, oct:10, nov:11, dic:12, jan:1, apr:4, aug:8, dec:12 };
+function parseDateISO(v) {
+  const s = String(v ?? '').trim();
+  if (!s) return '';
+  let m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) {
+    return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  }
+  if ((m = s.match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4})/))) {
+    let a = +m[1], b = +m[2], y = +m[3];
+    if (y < 100) y += 2000;
+    let d = a, mo = b;
+    if (a <= 12 && b > 12) { mo = a; d = b; }
+    if (mo > 12 || d > 31) return '';
+    return `${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+  }
+  if ((m = s.match(/^(\d{1,2})[-\s]([a-zA-Z]{3,4})\.?[-\s](\d{2,4})/))) {
+    const mo = MESES[m[2].toLowerCase()];
+    if (!mo) return '';
+    let y = +m[3];
+    if (y < 100) y += 2000;
+    return `${y}-${String(mo).padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  }
+  return '';
+}
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function jsonpScript(params) {
+  return new Promise((resolve, reject) => {
+    const cb = '__cxp_cb_' + Date.now() + '_' + Math.floor(Math.random() * 9999);
+    const s = document.createElement('script');
+    const t = setTimeout(() => { delete window[cb]; s.remove(); reject(new Error('Tiempo agotado')); }, 45000);
+    window[cb] = data => { clearTimeout(t); delete window[cb]; s.remove(); resolve(data); };
+    s.src = API_SCRIPT + '?' + new URLSearchParams({ clave: CLAVE, ...params, callback: cb });
+    s.onerror = () => { clearTimeout(t); delete window[cb]; s.remove(); reject(new Error('Error de conexión con Apps Script')); };
+    document.body.appendChild(s);
+  });
+}
+
+async function fetchCtasporPagar(fresco) {
+  const params = { hojas: 'CtasporPagar' };
+  if (fresco) params.fresco = '1';
+  try {
+    const r = await fetch(API_SCRIPT + '?' + new URLSearchParams({ clave: CLAVE, ...params }), {
+      credentials: 'omit', redirect: 'follow', cache: 'no-store'
+    });
+    return JSON.parse(await r.text());
+  } catch (e) {
+    return await jsonpScript(params);
+  }
+}
+
+function fetchConsolidado() {
+  return new Promise((resolve, reject) => {
+    Papa.parse(CONSOLIDADO_CSV + '&_t=' + Date.now(), {
+      download: true,
+      header: false,
+      skipEmptyLines: true,
+      complete: res => resolve(res.data || []),
+      error: err => reject(err)
+    });
+  });
+}
+
+function guardarClave(ev) {
+  ev.preventDefault();
+  const v = (document.getElementById('clave-input').value || '').trim();
+  if (!v) return;
+  CLAVE = v;
+  try { localStorage.setItem('mant_clave', CLAVE); } catch (e) {}
+  document.getElementById('gate-err').textContent = '';
+  cargarTodo(false);
+}
+
+async function cargarTodo(fresco) {
+  const badge = document.getElementById('sync-badge');
+  if (!CLAVE) {
+    document.getElementById('gate-box').style.display = 'flex';
+    document.getElementById('main-wrap').style.display = 'none';
+    badge.innerHTML = '<span class="dot" style="background:var(--lemon)"></span> Esperando clave';
+    return;
+  }
+
+  badge.innerHTML = '<span class="dot" style="background:var(--lemon)"></span> Cargando datos...';
+  try {
+    const [cxpRes, consRows] = await Promise.all([
+      fetchCtasporPagar(fresco),
+      fetchConsolidado()
+    ]);
+
+    if (!cxpRes || !cxpRes.ok) {
+      if (cxpRes && cxpRes.error === 'clave') {
+        try { localStorage.removeItem('mant_clave'); } catch (e) {}
+        CLAVE = '';
+        document.getElementById('gate-box').style.display = 'flex';
+        document.getElementById('main-wrap').style.display = 'none';
+        document.getElementById('gate-err').textContent = 'Clave incorrecta. Intenta de nuevo.';
+        return;
+      }
+      throw new Error(cxpRes?.error || 'Error leyendo CtasporPagar');
+    }
+
+    document.getElementById('gate-box').style.display = 'none';
+    document.getElementById('main-wrap').style.display = 'flex';
+
+    procesarDatos(cxpRes.datos?.CtasporPagar || [], consRows);
+    badge.innerHTML = '<span class="dot"></span> Actualizado en vivo';
+  } catch (err) {
+    badge.innerHTML = '<span class="dot" style="background:var(--tangelo)"></span> Error: ' + esc(err.message);
+  }
+}
+
+function procesarDatos(cxpTable, consTable) {
+  // 1. Parse CtasporPagar
+  const h = (cxpTable[0] || []).map(x => norm(x));
+  const ixEstObra = h.findIndex(x => x === 'estado obra' || x === 'estado_obra' || x === 'avance' || x === 'estatus obra');
+
+  rawCxp = [];
+  for (let i = 1; i < cxpTable.length; i++) {
+    const r = cxpTable[i];
+    const id = String(r[0] || '').trim();
+    const acreedor = String(r[6] || '').trim();
+    if (!id || !acreedor) continue;
+    const montoOrig = Math.abs(parseNum(r[8]));
+    const abonSheet = Math.abs(parseNum(r[9]));
+    const pendSheet = parseNum(r[10]);
+    rawCxp.push({
+      id,
+      fecha: parseDateISO(r[1]) || '2026-01-01',
+      dueno: String(r[2] || '').trim(),
+      inmueble: String(r[3] || '').trim(),
+      tipo: String(r[4] || '').trim(),
+      cat: String(r[5] || '').trim(),
+      acreedor,
+      acreedorKey: norm(acreedor),
+      coment: String(r[7] || '').trim() || id,
+      montoOrig,
+      abonSheet,
+      pendSheet,
+      estadoPagoSheet: String(r[11] || '').trim(),
+      estadoObra: ixEstObra >= 0 ? String(r[ixEstObra] || '').trim() : ''
+    });
+  }
+
+  // 2. Parse Consolidado (pagos / egresos)
+  rawPagos = [];
+  for (let i = 1; i < consTable.length; i++) {
+    const r = consTable[i];
+    if (!r || r.length < 17) continue;
+    const io = norm(r[3]);
+    if (io !== 'egreso') continue;
+    const fecha = parseDateISO(r[0]);
+    const ano = parseInt(String(r[1] || '').trim(), 10) || (fecha ? parseInt(fecha.slice(0,4), 10) : 0);
+    const usd = Math.abs(parseNum(r[16]));
+    if (!usd) continue;
+    const benef = String(r[11] || '').trim();
+    const cxpRaw = String(r[20] || '').trim();
+    const cxpCodes = cxpRaw ? cxpRaw.split(/[,;\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean) : [];
+    rawPagos.push({
+      rowNum: i + 1,
+      fecha: fecha || (ano ? ano + '-01-01' : ''),
+      ano,
+      banco: String(r[4] || '').trim(),
+      tipo: String(r[5] || '').trim(),
+      cat: String(r[6] || '').trim(),
+      coment: String(r[8] || '').trim(),
+      inmueble: String(r[10] || '').trim(),
+      benef,
+      benefKey: norm(benef),
+      montoBs: String(r[15] || '').trim(),
+      usd,
+      cxpRaw,
+      cxpCodes
+    });
+  }
+
+  // 3. Agrupar por acreedor
+  acreedoresMap = {};
+  rawCxp.forEach(c => {
+    if (!acreedoresMap[c.acreedorKey]) {
+      acreedoresMap[c.acreedorKey] = { key: c.acreedorKey, nombre: c.acreedor, partidas: [] };
+    }
+    acreedoresMap[c.acreedorKey].partidas.push(c);
+  });
+
+  const keys = Object.keys(acreedoresMap);
+  if (!selectedAcreedor || !acreedoresMap[selectedAcreedor]) {
+    // Preferir Carmela Zollo o Rafael Baptista por defecto si existen
+    selectedAcreedor = keys.find(k => k.includes('carmela')) || keys.find(k => k.includes('rafael')) || keys[0] || '';
+  }
+
+  renderAcreedoresGrid();
+  renderAcreedorDetalle();
+}
+
+function getVienen(acKey) {
+  try {
+    const map = JSON.parse(localStorage.getItem('cxp_vienen_map') || '{}');
+    return Number(map[acKey] || 0);
+  } catch (e) { return 0; }
+}
+
+function guardarVienen() {
+  if (!selectedAcreedor) return;
+  const val = parseFloat(document.getElementById('vienen-input').value) || 0;
+  try {
+    const map = JSON.parse(localStorage.getItem('cxp_vienen_map') || '{}');
+    map[selectedAcreedor] = val;
+    localStorage.setItem('cxp_vienen_map', JSON.stringify(map));
+  } catch (e) {}
+  renderAcreedoresGrid();
+  renderAcreedorDetalle();
+}
+
+function coincideAcreedor(benefKey, acKey) {
+  if (!benefKey || !acKey) return false;
+  if (benefKey === acKey) return true;
+  if (benefKey.includes(acKey) || acKey.includes(benefKey)) return true;
+  const words = acKey.split(' ').filter(w => w.length >= 4);
+  if (words.length >= 2) {
+    return words.every(w => benefKey.includes(w));
+  }
+  return false;
+}
+
+function calcularEstadoAcreedor(acKey, soloConCxp) {
+  const ac = acreedoresMap[acKey];
+  if (!ac) return null;
+
+  const partidas = [...ac.partidas].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id.localeCompare(b.id));
+  const cxpSet = new Set(partidas.map(p => p.id.toUpperCase()));
+  const minFecha = partidas.length ? partidas[0].fecha : '2026-01-01';
+  const minYear = parseInt(minFecha.slice(0, 4), 10) || 2026;
+
+  // Filtrar pagos de este acreedor en Consolidado
+  const pagos = rawPagos.filter(p => {
+    const hasCxp = p.cxpCodes.some(code => cxpSet.has(code));
+    if (hasCxp) return true;
+    if (soloConCxp) return false;
+    // Sin código CXP: incluir si es el mismo beneficiario y en el mismo año o posterior a la primera partida
+    if (coincideAcreedor(p.benefKey, acKey) && p.ano >= minYear) {
+      // Para Rafael Baptista, excluir gastos menores de materiales sin código CXP si no es Obra/Mantenimiento/Honorarios
+      if (acKey.includes('rafael')) {
+        const t = norm(p.tipo);
+        return t === 'obra' || t === 'obras' || t === 'mantenimiento';
+      }
+      return true;
+    }
+    return false;
+  });
+
+  const vienen = getVienen(acKey);
+  const totalDebe = partidas.reduce((s, p) => s + p.montoOrig, 0);
+  const totalHaber = pagos.reduce((s, p) => s + p.usd, 0);
+  const saldoFinal = vienen + totalDebe - totalHaber;
+
+  // Construir libro cronológico (Debe / Haber / Saldo)
+  const movs = [];
+  if (Math.abs(vienen) > 0.005) {
+    movs.push({
+      fecha: '',
+      sortKey: '0000-00-00-0',
+      ref: 'VIENEN',
+      desc: 'Saldo anterior (Vienen)',
+      extra: 'Saldo inicial',
+      debe: 0,
+      haber: 0,
+      saldo: vienen,
+      esVienen: true
+    });
+  }
+
+  partidas.forEach(p => {
+    if (!p.montoOrig) return;
+    movs.push({
+      fecha: p.fecha,
+      sortKey: p.fecha + '-1-' + p.id,
+      ref: p.id,
+      desc: p.coment + (p.inmueble ? ` (${p.inmueble})` : ''),
+      extra: p.estadoObra ? `Obra: ${p.estadoObra}` : (p.tipo || 'Cargo CxP'),
+      debe: p.montoOrig,
+      haber: 0,
+      tipoMov: 'debe'
+    });
+  });
+
+  pagos.forEach(p => {
+    movs.push({
+      fecha: p.fecha,
+      sortKey: p.fecha + '-2-' + String(p.rowNum).padStart(6, '0'),
+      ref: p.cxpRaw || 'PAGO',
+      desc: p.coment || `Pago a ${ac.nombre}`,
+      extra: p.banco + (p.montoBs ? ` · ${p.montoBs.replace(/^-/, '')}` : ''),
+      debe: 0,
+      haber: p.usd,
+      tipoMov: 'haber'
+    });
+  });
+
+  movs.sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+
+  let running = vienen;
+  movs.forEach(m => {
+    if (m.esVienen) {
+      m.saldo = running;
+    } else {
+      running = running + m.debe - m.haber;
+      m.saldo = running;
+    }
+  });
+
+  // Aplicación FIFO sobre partidas CXP
+  // Primero descontar 'vienen' si fuera positivo (el pago cubre primero deuda vieja)
+  let bolsaPagos = Math.max(0, totalHaber - Math.max(0, vienen));
+  const partidasFIFO = partidas.map(p => {
+    const cubierto = Math.min(p.montoOrig, bolsaPagos);
+    bolsaPagos = Math.max(0, bolsaPagos - cubierto);
+    const pendiente = Math.max(0, p.montoOrig - cubierto);
+    let estadoFifo = 'Pendiente';
+    if (p.montoOrig === 0) estadoFifo = 'Informativo';
+    else if (pendiente < 0.01) estadoFifo = 'Cubierto';
+    else if (cubierto > 0.01) estadoFifo = 'Parcial';
+    return { ...p, cubierto, pendiente, estadoFifo };
+  });
+
+  return { ac, vienen, totalDebe, totalHaber, saldoFinal, movs, partidasFIFO, countPagos: pagos.length };
+}
+
+function renderAcreedoresGrid() {
+  const grid = document.getElementById('acreedor-grid');
+  const soloCxp = document.getElementById('chk-solo-cxp')?.checked || false;
+  const items = Object.keys(acreedoresMap).map(k => calcularEstadoAcreedor(k, soloCxp));
+  items.sort((a, b) => b.saldoFinal - a.saldoFinal);
+
+  grid.innerHTML = items.map(it => {
+    const active = it.ac.key === selectedAcreedor ? 'active' : '';
+    const cls = it.saldoFinal > 0.01 ? 'deuda' : 'cero';
+    return `
+      <div class="ac-card ${active}" onclick="selectAcreedor('${esc(it.ac.key)}')">
+        <div class="ac-name">${esc(it.ac.nombre)}</div>
+        <div class="ac-saldo ${cls}">${fmtUSD(it.saldoFinal)}</div>
+        <div class="ac-meta">
+          <span>Debe: ${fmtUSD(it.totalDebe)}</span>
+          <span>Haber: ${fmtUSD(it.totalHaber)}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function selectAcreedor(key) {
+  selectedAcreedor = key;
+  renderAcreedoresGrid();
+  renderAcreedorDetalle();
+}
+
+function switchView(v) {
+  currentView = v;
+  document.getElementById('tab-btn-edo').classList.toggle('active', v === 'edo');
+  document.getElementById('tab-btn-cxp').classList.toggle('active', v === 'cxp');
+  document.getElementById('view-edo').style.display = v === 'edo' ? 'block' : 'none';
+  document.getElementById('view-cxp').style.display = v === 'cxp' ? 'block' : 'none';
+}
+
+function renderAcreedorDetalle() {
+  if (!selectedAcreedor || !acreedoresMap[selectedAcreedor]) return;
+  const soloCxp = document.getElementById('chk-solo-cxp').checked;
+  const est = calcularEstadoAcreedor(selectedAcreedor, soloCxp);
+  if (!est) return;
+
+  document.getElementById('vienen-input').value = est.vienen || 0;
+  document.getElementById('kpi-vienen').textContent = fmtUSD(est.vienen);
+  document.getElementById('kpi-debe').textContent = fmtUSD(est.totalDebe);
+  document.getElementById('kpi-debe-sub').textContent = `${est.partidasFIFO.filter(p => p.montoOrig > 0).length} partidas causadas`;
+  document.getElementById('kpi-haber').textContent = fmtUSD(est.totalHaber);
+  document.getElementById('kpi-haber-sub').textContent = `${est.countPagos} pagos registrados`;
+  document.getElementById('kpi-saldo').textContent = fmtUSD(est.saldoFinal);
+  document.getElementById('kpi-saldo-sub').textContent = est.saldoFinal > 0.01 ? 'Por pagar al acreedor' : 'Al día / Sin deuda';
+
+  // Render Estado de Cuenta (Debe / Haber / Saldo)
+  document.getElementById('edo-title').textContent = `Estado de Cuenta — ${est.ac.nombre}`;
+  const edoTbody = document.getElementById('edo-tbody');
+  if (!est.movs.length) {
+    edoTbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:28px; color:var(--muted);">Sin movimientos registrados para este acreedor.</td></tr>';
+  } else {
+    edoTbody.innerHTML = est.movs.map(m => `
+      <tr style="${m.esVienen ? 'background:#fffae1; font-weight:700;' : ''}">
+        <td style="font-weight:700; white-space:nowrap;">${m.esVienen ? '—' : fmtDate(m.fecha)}</td>
+        <td><span class="tag ${m.esVienen ? 'tag-warn' : (m.tipoMov === 'debe' ? 'tag-debe' : 'tag-haber')}">${esc(m.ref)}</span></td>
+        <td style="font-weight:600;">${esc(m.desc)}</td>
+        <td style="font-size:12px; color:var(--muted);">${esc(m.extra)}</td>
+        <td class="col-num" style="color:var(--tangelo); font-weight:700;">${m.debe > 0 ? fmtUSD(m.debe) : '—'}</td>
+        <td class="col-num" style="color:var(--avocado); font-weight:700;">${m.haber > 0 ? fmtUSD(m.haber) : '—'}</td>
+        <td class="col-num" style="font-weight:800; color:var(--deep);">${fmtUSD(m.saldo)}</td>
+      </tr>
+    `).join('');
+  }
+
+  // Render Partidas CXP (FIFO)
+  document.getElementById('cxp-title').textContent = `Partidas CXP (Aplicación FIFO) — ${est.ac.nombre}`;
+  const cxpTbody = document.getElementById('cxp-tbody');
+  cxpTbody.innerHTML = est.partidasFIFO.map(p => {
+    const tagCls = p.estadoFifo === 'Cubierto' ? 'tag-ok' : (p.estadoFifo === 'Parcial' ? 'tag-warn' : 'tag-pend');
+    const obraBadge = p.estadoObra ? `<span class="tag tag-obra">${esc(p.estadoObra)}</span>` : '<span style="color:var(--muted);">—</span>';
+    return `
+      <tr>
+        <td style="font-weight:800;">${esc(p.id)}</td>
+        <td style="white-space:nowrap;">${fmtDate(p.fecha)}</td>
+        <td>${esc(p.inmueble || p.dueno || '—')}</td>
+        <td style="font-weight:600;">${esc(p.coment)}</td>
+        <td>${obraBadge}</td>
+        <td class="col-num" style="font-weight:700;">${fmtUSD(p.montoOrig)}</td>
+        <td class="col-num" style="color:var(--avocado); font-weight:700;">${fmtUSD(p.cubierto)}</td>
+        <td class="col-num" style="color:${p.pendiente > 0.01 ? 'var(--tangelo)' : 'var(--muted)'}; font-weight:800;">${fmtUSD(p.pendiente)}</td>
+        <td><span class="tag ${tagCls}">${esc(p.estadoFifo)}</span></td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function printEstado() {
+  if (!selectedAcreedor || !acreedoresMap[selectedAcreedor]) return;
+  const soloCxp = document.getElementById('chk-solo-cxp').checked;
+  const est = calcularEstadoAcreedor(selectedAcreedor, soloCxp);
+  const hoy = new Date().toLocaleDateString('es-VE');
+
+  let html = `
+    <div class="p-head">
+      <div>
+        <h1>Inversiones Marines, C.A.</h1>
+        <h2>Estado de Cuenta por Pagar — ${esc(est.ac.nombre)}</h2>
+        <p>RIF: J-000935238 &nbsp;|&nbsp; Emitido: ${esc(hoy)}</p>
+      </div>
+      <div style="text-align:right; font-size:11px;">
+        <div>Saldo Pendiente Actual:</div>
+        <div style="font-size:17px; font-weight:800;">${fmtUSD(est.saldoFinal)}</div>
+      </div>
+    </div>
+    <table class="p-table">
+      <thead>
+        <tr>
+          <th style="width:72px;">Fecha</th>
+          <th style="width:78px;">Ref / CXP</th>
+          <th>Descripción</th>
+          <th style="width:120px;">Banco / Detalle</th>
+          <th style="text-align:right; width:78px;">Debe $</th>
+          <th style="text-align:right; width:78px;">Haber $</th>
+          <th style="text-align:right; width:82px;">Saldo $</th>
+        </tr>
+      </thead>
+      <tbody>
+  `;
+
+  est.movs.forEach(m => {
+    html += `
+      <tr>
+        <td>${m.esVienen ? '—' : fmtDate(m.fecha)}</td>
+        <td><b>${esc(m.ref)}</b></td>
+        <td>${esc(m.desc)}</td>
+        <td>${esc(m.extra)}</td>
+        <td style="text-align:right;">${m.debe > 0 ? fmtUSD(m.debe) : '—'}</td>
+        <td style="text-align:right;">${m.haber > 0 ? fmtUSD(m.haber) : '—'}</td>
+        <td style="text-align:right; font-weight:800;">${fmtUSD(m.saldo)}</td>
+      </tr>
+    `;
+  });
+
+  html += `
+      </tbody>
+    </table>
+    <div class="p-summary">
+      <div><span>Saldo Anterior (Vienen)</span><b>${fmtUSD(est.vienen)}</b></div>
+      <div><span>Total Causado (Debe $)</span><b>${fmtUSD(est.totalDebe)}</b></div>
+      <div><span>Total Pagado (Haber $)</span><b>${fmtUSD(est.totalHaber)}</b></div>
+      <div><span>Saldo Pendiente ($)</span><b>${fmtUSD(est.saldoFinal)}</b></div>
+    </div>
+  `;
+
+  document.getElementById('print-estado-area').innerHTML = html;
+  window.print();
+}
+
+function exportExcelEstado() {
+  if (!window.XLSX || !selectedAcreedor) return;
+  const soloCxp = document.getElementById('chk-solo-cxp').checked;
+  const est = calcularEstadoAcreedor(selectedAcreedor, soloCxp);
+
+  const data = [['FECHA', 'REF / CXP', 'DESCRIPCION', 'BANCO / DETALLE', 'DEBE USD', 'HABER USD', 'SALDO USD']];
+  est.movs.forEach(m => {
+    data.push([
+      m.esVienen ? '' : fmtDate(m.fecha),
+      m.ref,
+      m.desc,
+      m.extra,
+      m.debe || 0,
+      m.haber || 0,
+      Number(m.saldo.toFixed(2))
+    ]);
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(data);
+  ws['!cols'] = [{ wch: 12 }, { wch: 14 }, { wch: 42 }, { wch: 24 }, { wch: 13 }, { wch: 13 }, { wch: 14 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Estado_Cuenta');
+  const safeName = est.ac.nombre.replace(/[^a-zA-Z0-9]+/g, '_');
+  XLSX.writeFile(wb, `Estado_Cuenta_${safeName}.xlsx`);
+}
+
+// BOOT
+cargarTodo(false);
+</script>
+</body>
+</html>

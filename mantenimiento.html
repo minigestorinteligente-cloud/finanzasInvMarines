@@ -378,10 +378,15 @@ function buildModel(D,POLY,SEM,EQ){
   const unitOf=(ref,dueno)=>{const r=norm(ref);if(r){if(eqMap[r])return eqMap[r];return"SIN-UBICAR"}const d=norm(dueno);if(d&&duenoMap[d])return duenoMap[d];return"SIN-UBICAR"};
   // Obras: CtasporPagar + semilla
   const obras=[];const C=D.CtasporPagar||[];
+  const cHead=(C[0]||[]).map(h=>norm(h));
+  const ixEstObra=cHead.findIndex(h=>h==="estado obra"||h==="estado_obra"||h==="avance"||h==="estatus obra");
   for(let i=1;i<C.length;i++){const r=C[i];const id=String(r[0]||"").trim();if(!id)continue;const tipo=norm(r[4]);
     if(!["obra","mantenimiento","obra y materiales"].includes(tipo)||!String(r[3]||"").trim())continue;
     const aj=SEM.ajustes_cxp[id]||{};const u=aj.unidad||unitOf(r[3],r[2]);
-    obras.push({id,cxp:id,nombre:aj.nombre||String(r[7]||"").trim()||id,units:[u],parte:aj.parte||"General",ini:aj.ini||pdate(r[1])||TODAY,fin:aj.fin||null,quien:String(r[6]||"").trim(),presupuesto:num(r[8]),pend:Math.max(0,num(r[10])),nota:aj.nota||null});
+    const estSheet=ixEstObra>=0?norm(r[ixEstObra]):"";
+    const finSheet=(estSheet.startsWith("terminad")||estSheet==="hecho"||estSheet==="listo")?(pdate(r[1])||TODAY):null;
+    const porHacerSheet=estSheet.includes("por hacer")||estSheet.includes("presupuesto");
+    obras.push({id,cxp:id,nombre:aj.nombre||String(r[7]||"").trim()||id,units:[u],parte:aj.parte||"General",ini:aj.ini||pdate(r[1])||TODAY,fin:aj.fin||finSheet||null,porHacer:porHacerSheet,quien:String(r[6]||"").trim(),presupuesto:num(r[8]),pend:Math.max(0,num(r[10])),nota:aj.nota||null});
   }
   for(const o of SEM.obras_sin_cxp)obras.push({...o,units:o.unidades,pend:0});
   // Pagos de mantenimiento (Consolidado)
@@ -841,7 +846,7 @@ function renderPanel(M){
   else if(S.item){const o=M.obs.find(o=>o.id===S.item),a=S.avisos.find(a=>a.id===S.item),p=M.progs.find(p=>p.id===S.item);
     if(o){h=`<div><button class="btn link" data-unit="${esc(o.units[0])}">← ${esc(o.units[0])}</button></div>
       <div><div class="eyebrow">${o.manual?"Trabajo eventual":o.detected?"Trabajo detectado del banco":"Obra"} · ${esc(o.parte)}${o.cxp?" · "+esc(o.cxp):" · sin partida"}</div><h2>${esc(o.nombre)}</h2></div>
-      <div class="actions"><span class="pill"><i style="background:${obraColor(o)}"></i>${o.estado}${o.fin?" · "+fdate(o.fin):""}</span><span class="pill">${o.clase==="inversion"?`Inversión · dura ${o.vida} años · ${usd(o.costo/o.vida)}/año`:"Mantenimiento"}</span></div>
+      <div class="actions"><span class="pill"><i style="background:${obraColor(o)}"></i>${o.porHacer&&o.estado!=="Terminada"?"Por hacer (CxP)":o.estado}${o.fin?" · "+fdate(o.fin):""}</span><span class="pill">${o.clase==="inversion"?`Inversión · dura ${o.vida} años · ${usd(o.costo/o.vida)}/año`:"Mantenimiento"}</span></div>
       <dl class="kv"><dt>Local</dt><dd>${esc(o.units.join(" + "))}</dd><dt>Inicio</dt><dd>${fdate(o.ini)}</dd>${o.fin?`<dt>Terminó</dt><dd>${fdate(o.fin)}</dd><dt>Duró</dt><dd>${dur(o.ini,o.fin)} días</dd>`:`<dt>Lleva</dt><dd>${daysSince(o.ini)} días</dd>${o.finEst?`<dt>Fin estimado</dt><dd>${fdate(o.finEst)}</dd>`:""}`}<dt>Ejecuta</dt><dd>${esc(o.quien||"—")}</dd>${o.presupuesto?`<dt>Partida CxP</dt><dd>${usd(o.presupuesto)}</dd>`:""}<dt>Pagado (banco)</dt><dd>${usd(o.costo)}</dd>${o.pend?`<dt>Saldo por pagar</dt><dd>${usd(o.pend)}</dd>`:""}</dl>
       ${budBlock(o)}${o.nota?`<div class="note">${esc(o.nota)}</div>`:""}<div class="actions"><button class="btn" data-editobra="${esc(o.id)}">✎ Editar (título, local, presupuesto, nota)</button>${o.editada?'<span class="hint2">Editada en la app</span>':""}</div>
       ${o.estado==="Terminada"?`<div class="actions"><button class="btn" data-reopen="${esc(o.id)}">Reabrir</button>${o.manual?`<button class="btn" data-backaviso="${esc(o.id)}">Devolver a avisos</button>`:""}</div>`:`<div class="card"><h3>¿Ya terminó?</h3><label for="of-f">Fecha en que terminó<input id="of-f" type="date" value="${TODAY}" min="${o.ini}" max="${TODAY}"></label><div class="actions"><button class="btn primary" data-finishobra="${esc(o.id)}">Marcar terminada</button>${o.manual?`<button class="btn" data-backaviso="${esc(o.id)}">Devolver a avisos</button>`:""}</div></div>`}
